@@ -51,13 +51,7 @@ import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
-import {
-  AnalisisMenu,
-  ClaseMenu,
-  ItemMenu,
-  ReportesService,
-  ResumenReportes,
-} from '../core/reportes';
+import { ReportesService, ResumenReportes } from '../core/reportes';
 import { ThemeService } from '../core/theme';
 
 // "AAAA-MM-DD" en hora LOCAL — nunca toISOString(), que corre la fecha un
@@ -239,69 +233,10 @@ export class ReportesComponent implements OnInit {
   filtroDesde = signal('');
   filtroHasta = signal('');
 
-  pestanaActiva = signal<
-    'general' | 'ventas' | 'inventario' | 'personal' | 'clientes' | 'rentabilidad' | 'menu'
-  >('general');
+  pestanaActiva = signal<'general' | 'ventas' | 'inventario' | 'personal' | 'clientes'>('general');
 
-  cambiarPestana(
-    pestana:
-      'general' | 'ventas' | 'inventario' | 'personal' | 'clientes' | 'rentabilidad' | 'menu',
-  ): void {
+  cambiarPestana(pestana: 'general' | 'ventas' | 'inventario' | 'personal' | 'clientes'): void {
     this.pestanaActiva.set(pestana);
-  }
-
-  // ---- Ingeniería de menú (2026-11-16) ----
-  analisisMenu = signal<AnalisisMenu | null>(null);
-  errorMenu = signal('');
-
-  readonly CLASES_MENU: { clase: ClaseMenu; titulo: string; consejo: string }[] = [
-    {
-      clase: 'estrella',
-      titulo: 'Estrellas',
-      consejo: 'Se venden mucho y dejan buen margen. Mantenlos y presúmelos.',
-    },
-    {
-      clase: 'caballo',
-      titulo: 'Caballos de batalla',
-      consejo: 'Se venden mucho pero dejan poco. Sube el precio o baja el costo.',
-    },
-    {
-      clase: 'rompecabezas',
-      titulo: 'Rompecabezas',
-      consejo: 'Dejan buen margen pero se venden poco. Dales más visibilidad en el menú.',
-    },
-    {
-      clase: 'perro',
-      titulo: 'Perros',
-      consejo: 'Se venden poco y dejan poco. Candidatos a retirarse del menú.',
-    },
-  ];
-  readonly NOMBRES_DIA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-
-  itemsMenuDe(clase: ClaseMenu): ItemMenu[] {
-    return (this.analisisMenu()?.items ?? []).filter((i) => i.clase === clase);
-  }
-
-  // Ancho de barra (0-100) relativo al mayor valor de la serie.
-  anchoBarraMonto(valor: number, serie: { monto: number }[]): number {
-    const mayor = Math.max(...serie.map((s) => s.monto), 1);
-    return Math.round((valor / mayor) * 100);
-  }
-
-  private cargarAnalisisMenu(): void {
-    this.errorMenu.set('');
-    this.reportesService
-      .obtenerAnalisisMenu({
-        desde: this.filtroDesde() || undefined,
-        hasta: this.filtroHasta() || undefined,
-      })
-      .subscribe({
-        next: (a) => this.analisisMenu.set(a),
-        error: () => {
-          this.analisisMenu.set(null);
-          this.errorMenu.set('No se pudo cargar el análisis del menú.');
-        },
-      });
   }
 
   hayFiltros = computed(() => !!this.filtroDesde() || !!this.filtroHasta());
@@ -427,28 +362,6 @@ export class ReportesComponent implements OnInit {
     return Math.min(100, (visitas / 10) * 100);
   }
 
-  // Costeo y rentabilidad (2026-10-27): mismo patrón que medidorInventario
-  // — una proporción contra un límite, nunca una gráfica de barras. Rojo
-  // mientras falte CUALQUIER insumo por capturar (foto de ahora, no del
-  // periodo): mide avance de captura, no es un error del sistema.
-  // Ancho de la barra fina de cada producto del "top margen bajo" — un
-  // margen % puede ser negativo (el costo supera el precio); la barra se
-  // recorta a 0 en ese caso, el texto sigue mostrando el número real.
-  anchoBarraMargen(margenPorcentaje: number): number {
-    return Math.max(0, Math.min(100, margenPorcentaje));
-  }
-
-  medidorCostoCapturado = computed<{ porcentaje: number; color: string } | null>(() => {
-    const rent = this.resumen()?.rentabilidad;
-    if (!rent || rent.total_insumos === 0) {
-      return null;
-    }
-    return {
-      porcentaje: Math.min(100, (rent.insumos_sin_costo / rent.total_insumos) * 100),
-      color: rent.insumos_sin_costo > 0 ? 'var(--peligro-texto)' : 'var(--exito-texto)',
-    };
-  });
-
   // ---- Comparación con el periodo anterior (2026-10-29) ---------------------
   // Solo tiene sentido con un rango acotado (desde Y hasta) — "todo el
   // histórico" no tiene un "periodo anterior" razonable con qué comparar.
@@ -468,13 +381,6 @@ export class ReportesComponent implements OnInit {
     const anterior = this.resumenAnterior()?.ventas.monto_total;
     if (actual === undefined || anterior === undefined) return null;
     return compararValores(Number(actual), Number(anterior));
-  });
-
-  comparacionUtilidadNeta = computed<Comparacion | null>(() => {
-    const actual = this.resumen()?.rentabilidad.utilidad_neta;
-    const anterior = this.resumenAnterior()?.rentabilidad.utilidad_neta;
-    if (actual === undefined || anterior === undefined) return null;
-    return compararValores(actual, anterior);
   });
 
   // Rango de fechas del periodo anterior, para que el chip de comparación
@@ -501,7 +407,6 @@ export class ReportesComponent implements OnInit {
   }
 
   cargarResumen(): void {
-    this.cargarAnalisisMenu();
     // Si se cambia un filtro antes de que responda la consulta anterior, se
     // cancela: una respuesta vieja y lenta no debe pisar el resultado actual
     // (mismo criterio que ya usa mermas.ts/caja.ts con sus filtros de fecha).

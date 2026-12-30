@@ -66,57 +66,12 @@ export interface ResumenClientes {
   top_clientes: ClienteTop[];
 }
 
-// Una variante del catálogo actual con el margen % más bajo (2026-10-27) —
-// "foto de ahora" (precio y costo de hoy), no del periodo filtrado.
-export interface ProductoMargenBajo {
-  variante_id: number;
-  variante_nombre: string;
-  producto_nombre: string;
-  precio: number;
-  costo: number;
-  margen_porcentaje: number;
-}
-
-// Costeo y rentabilidad (2026-10-27). `ingresos`/`costo_ventas`/
-// `utilidad_bruta`/`margen_porcentaje`/`lineas_con_costo`/
-// `lineas_sin_costo` SÍ se acotan al periodo filtrado (costo REAL de lo
-// que se vendió, no el teórico del catálogo). `insumos_sin_costo`/
-// `total_insumos`/`top_margen_bajo` son una foto de AHORA (el catálogo
-// actual), igual criterio que `ResumenInventario.bajo_minimo`.
-//
-// Utilidad neta (2026-10-29): cierra el círculo que dejó abierto el módulo
-// Gastos — `utilidad_neta` = utilidad_bruta − costo_mano_obra −
-// gastos_generales, los tres del periodo filtrado. `turnos_sin_cerrar`/
-// `empleados_sin_tarifa` avisan cuando el costo de mano de obra está
-// incompleto (mismo criterio que `lineas_sin_costo` para costo de insumos).
-export interface ResumenRentabilidad {
-  ingresos: number;
-  costo_ventas: number;
-  // Embalaje y decoraciones usados en el periodo (2026-11-17), ya restado de la utilidad bruta.
-  costo_embalaje?: number;
-  embalajes_sin_costo?: number;
-  utilidad_bruta: number;
-  margen_porcentaje: number | null;
-  lineas_con_costo: number;
-  lineas_sin_costo: number;
-  insumos_sin_costo: number;
-  total_insumos: number;
-  top_margen_bajo: ProductoMargenBajo[];
-  costo_mano_obra: number;
-  gastos_generales: number;
-  utilidad_neta: number;
-  utilidad_neta_porcentaje: number | null;
-  turnos_sin_cerrar: number;
-  empleados_sin_tarifa: number;
-}
-
 export interface ResumenReportes {
   periodo: { desde: string | null; hasta: string | null };
   ventas: ResumenVentas;
   inventario: ResumenInventario;
   personal: ResumenPersonal;
   clientes: ResumenClientes;
-  rentabilidad: ResumenRentabilidad;
 }
 
 export interface FiltrosReporte {
@@ -124,33 +79,10 @@ export interface FiltrosReporte {
   hasta?: string;
 }
 
-// ---- Ingeniería de menú (2026-11-16) ----
-export type ClaseMenu = 'estrella' | 'caballo' | 'rompecabezas' | 'perro' | 'sin_costo';
-
-export interface ItemMenu {
-  variante_id: number;
-  producto: string;
-  variante: string;
-  categoria: string | null;
-  unidades: number;
-  ingreso: number;
-  costo_unitario: number | null;
-  margen_unitario: number | null;
-  margen_total: number | null;
-  clase: ClaseMenu;
-}
-
-export interface AnalisisMenu {
-  umbral_unidades: number;
-  margen_promedio: number;
-  conteo: Record<ClaseMenu, number>;
-  total_unidades: number;
-  total_ingreso: number;
-  items: ItemMenu[];
-  // dia: 0 = domingo ... 6 = sábado (hora de Durango)
-  por_dia_semana: { dia: number; ventas: number; monto: number }[];
-  por_hora: { hora: number; ventas: number; monto: number }[];
-}
+// NOTA (2026-12-29): "Rentabilidad" (2026-10-27/29) e "ingeniería de menú"
+// (2026-11-16) se eliminaron de Reportes — quedaban confusas y poco
+// usadas. El margen por receta individual sigue en Recetario
+// (core/recetas.ts, GET /api/recetas), que es más simple y sí se usa.
 
 @Injectable({ providedIn: 'root' })
 export class ReportesService {
@@ -170,13 +102,5 @@ export class ReportesService {
       params['hasta'] = filtros.hasta;
     }
     return this.http.get<ResumenReportes>(`${this.apiUrl}/reportes/resumen`, { params });
-  }
-
-  // GET /api/reportes/ingenieria-menu?desde=&hasta= — qué conviene vender.
-  obtenerAnalisisMenu(filtros: FiltrosReporte): Observable<AnalisisMenu> {
-    const params: Record<string, string> = {};
-    if (filtros.desde) params['desde'] = filtros.desde;
-    if (filtros.hasta) params['hasta'] = filtros.hasta;
-    return this.http.get<AnalisisMenu>(`${this.apiUrl}/reportes/ingenieria-menu`, { params });
   }
 }

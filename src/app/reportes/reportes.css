@@ -1,4 +1,4 @@
-/* =============================================================================
+﻿/* =============================================================================
    reportes.css — REPORTE CONSOLIDADO (RF-26, Sprint 4 oficial)
    =============================================================================
    Encabezado + filtros de fecha + 4 secciones (ventas/inventario/personal/
@@ -231,9 +231,9 @@
 }
 
 /* Pestañas con subrayado (2026-10-30, dirección "Tablero de control
-   claro"): antes eran píldoras llenas de color — con 6 pestañas reales
-   (General/Ventas/Inventario/Personal/Clientes/Rentabilidad) esa cantidad
-   de color competía con las cifras de abajo. El subrayado deja que el
+   claro"): antes eran píldoras llenas de color — con varias pestañas
+   reales (General/Ventas/Inventario/Personal/Clientes) esa cantidad de
+   color competía con las cifras de abajo. El subrayado deja que el
    color siga marcando la pestaña activa, sin pesar tanto visualmente. */
 .tab-reportes {
   flex-shrink: 0;
@@ -324,20 +324,6 @@
   background: var(--mod-ventas);
 }
 
-/* Variante neutra (2026-10-29): el hero de "General" es DE ventas (el color
-   sigue a la entidad, ver nota del skill de dataviz más arriba), pero el de
-   utilidad neta dentro de la pestaña Rentabilidad no pertenece a un solo
-   dominio — reusa --acento-seccion (ya fijado en el <section> ancestro,
-   --mod-reportes aquí) en vez del --mod-ventas fijo de .hero-reporte. */
-.hero-reporte-neutral {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--acento-seccion) 16%, var(--pos-bg-card)) 0%,
-    var(--pos-bg-card) 70%
-  );
-  border-top-color: var(--acento-seccion);
-}
-
 /* Sparkline (2026-10-22): el 12-punto "trend" del contrato de stat-tile del
    skill de dataviz, junto al valor principal — nunca su propia gráfica con
    ejes, eso ya vive completo en la pestaña "Ventas". 2026-10-30: se
@@ -424,7 +410,7 @@
 /* Variante compacta del chip de comparación (2026-10-30), para vivir en
    línea junto al detalle del hero en vez de como su propio párrafo (la
    variante completa, con "vs. <fechas> (<monto>)", se sigue usando en la
-   pestaña Ventas/Rentabilidad). */
+   pestaña Ventas). */
 .chip-comparacion-inline {
   margin: 0;
   padding: 3px 10px;
@@ -539,9 +525,9 @@
 
 /* Tarjetas de dominio: resumen navegable de cada sección. 2026-10-30,
    dirección "Tablero de control claro": antes una insignia circular de
-   40px dominaba el lado izquierdo de cada tarjeta — ahora las 5 tarjetas
-   (Ventas/Inventario/Personal/Clientes/Rentabilidad) son parejas entre sí
-   (mismo tamaño, mismo peso visual), apiladas verticalmente, con el ícono
+   40px dominaba el lado izquierdo de cada tarjeta — ahora las tarjetas
+   (Ventas/Inventario/Personal/Clientes) son parejas entre sí (mismo
+   tamaño, mismo peso visual), apiladas verticalmente, con el ícono
    reducido a un acento discreto en la esquina — el color de módulo sigue
    viviendo en el borde izquierdo, nunca duplicado como protagonista. */
 .grid-resumen-dominios {
@@ -1050,144 +1036,4 @@
 .esqueleto-seccion-reporte {
   height: 220px;
   border-radius: var(--radio-lg);
-}
-
-/* ---- Pestaña Menú: ingeniería de menú ---- */
-.nota-seccion-reporte {
-  margin: 0 0 14px;
-  font-size: 0.9rem;
-  color: var(--pos-text-secondary);
-}
-.grid-clases-menu {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
-}
-.clase-menu {
-  padding: 14px 16px;
-  border: 1px solid var(--pos-border);
-  border-left: 5px solid var(--color-clase, var(--pos-border));
-  border-radius: var(--radio-md);
-  background: var(--pos-bg-card);
-}
-.clase-menu-estrella {
-  --color-clase: var(--exito-texto);
-}
-.clase-menu-caballo {
-  --color-clase: var(--mod-caja);
-}
-.clase-menu-rompecabezas {
-  --color-clase: var(--mod-ventas);
-}
-.clase-menu-perro {
-  --color-clase: var(--peligro-texto);
-}
-.clase-menu header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.clase-menu-conteo {
-  min-width: 32px;
-  padding: 2px 10px;
-  border-radius: var(--radio-pastilla);
-  background: var(--color-clase);
-  color: #fff;
-  font-weight: 700;
-  text-align: center;
-}
-.clase-menu-consejo {
-  margin: 6px 0 10px;
-  font-size: 0.85rem;
-  color: var(--pos-text-secondary);
-}
-.clase-menu-vacio {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--pos-text-secondary);
-}
-.lista-clase-menu {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.lista-clase-menu li {
-  display: flex;
-  flex-direction: column;
-  padding-top: 6px;
-  border-top: 1px dotted var(--pos-border);
-}
-.item-menu-nombre {
-  font-weight: 600;
-  font-size: 0.92rem;
-}
-.item-menu-datos {
-  font-size: 0.82rem;
-  color: var(--pos-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.detalle-sin-costo {
-  margin-bottom: 18px;
-  padding: 10px 14px;
-  border: 1px dashed var(--pos-border);
-  border-radius: var(--radio-md);
-}
-.detalle-sin-costo summary {
-  cursor: pointer;
-  font-weight: 600;
-  min-height: 32px;
-}
-.subtitulo-menu {
-  margin: 18px 0 8px;
-  font-size: 1rem;
-}
-.barras-tiempo {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.barras-tiempo li {
-  display: grid;
-  grid-template-columns: 48px 1fr 150px;
-  align-items: center;
-  gap: 10px;
-}
-.barra-tiempo-etiqueta {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--pos-text-secondary);
-}
-.barra-tiempo-pista {
-  height: 12px;
-  border-radius: var(--radio-pastilla);
-  background: color-mix(in srgb, var(--acento-seccion) 12%, transparent);
-  overflow: hidden;
-}
-.barra-tiempo-relleno {
-  display: block;
-  height: 100%;
-  background: var(--acento-seccion);
-}
-.barra-tiempo-valor {
-  text-align: right;
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--pos-text-secondary);
-}
-@media (max-width: 480px) {
-  .barras-tiempo li {
-    grid-template-columns: 40px 1fr;
-  }
-  .barra-tiempo-valor {
-    grid-column: 1 / -1;
-    margin-top: -2px;
-  }
 }
