@@ -61,6 +61,9 @@ import {
   ResultadoConteo,
 } from '../core/insumos';
 import { Proveedor, ProveedoresService } from '../core/proveedores';
+import { ComprasService, PrecioProveedor, SugerenciaCompra } from '../core/compras';
+import { NegocioService } from '../core/negocio';
+import { centrar, dinero, LINEA_DOBLE, LINEA_SIMPLE, sinAcentos } from '../core/ticket-formato';
 
 type ModoFormularioInsumo = 'crear' | 'editar' | null;
 type TipoMovimiento = 'entrada' | 'ajuste' | 'merma' | null;
@@ -71,6 +74,14 @@ type TipoMovimiento = 'entrada' | 'ajuste' | 'merma' | null;
 // normal de reabastecimiento de un error real que conviene investigar
 // (ej. una venta/merma duplicada, una conversión de unidad mal hecha).
 type NivelStock = 'negativo' | 'bajo' | 'medio' | 'alto';
+
+// "Comprar" (2026-12-29, antes el módulo aparte "Compras"): insumos bajo su
+// mínimo agrupados por proveedor, para pedirlos o imprimir la lista.
+interface GrupoComprar {
+  proveedorId: number | null;
+  proveedor: string;
+  items: SugerenciaCompra[];
+}
 
 // Clave de agrupación para insumos sin categoria_id (NULL en la base): un id
 // real nunca es negativo, así que -1 no puede chocar con ninguna categoría.
@@ -688,14 +699,22 @@ export class InventarioComponent implements OnInit {
   insumoAEliminar = signal<Insumo | null>(null);
   eliminandoInsumo = signal(false);
   errorEliminarInsumo = signal('');
+  // "Eliminar sin bloquear por historial" (2026-12-29): si el insumo ya
+  // tenía registros ligados, el servidor lo desactiva en vez de borrarlo —
+  // el resultado se muestra dentro de la misma ventana, sin cerrarla sola.
+  resultadoEliminarInsumo = signal<string | null>(null);
 
   abrirEliminarInsumo(insumo: Insumo): void {
     this.errorEliminarInsumo.set('');
+    this.resultadoEliminarInsumo.set(null);
     this.insumoAEliminar.set(insumo);
   }
 
   cerrarEliminarInsumo(): void {
     this.insumoAEliminar.set(null);
+    if (this.resultadoEliminarInsumo()) {
+      this.cargarInsumos();
+    }
   }
 
   confirmarEliminarInsumo(): void {
@@ -706,14 +725,31 @@ export class InventarioComponent implements OnInit {
     this.eliminandoInsumo.set(true);
     this.errorEliminarInsumo.set('');
     this.insumosService.eliminar(insumo.id).subscribe({
-      next: () => {
+      next: (resultado) => {
         this.eliminandoInsumo.set(false);
-        this.insumoAEliminar.set(null);
-        this.cargarInsumos();
+        if (resultado.desactivado) {
+          this.resultadoEliminarInsumo.set(
+            resultado.mensaje ?? 'Ya tiene historial ligado — se desactivó en su lugar.',
+          );
+        } else {
+          this.insumoAEliminar.set(null);
+          this.cargarInsumos();
+        }
       },
       error: (error: HttpErrorResponse) => {
         this.eliminandoInsumo.set(false);
         this.errorEliminarInsumo.set(error.error?.error || 'No se pudo eliminar el insumo.');
+      },
+    });
+  }
+
+  // Reactiva un insumo que quedó desactivado (ver DELETE de arriba).
+  reactivarInsumo(insumo: Insumo): void {
+    this.menuAccionesId.set(null);
+    this.insumosService.activar(insumo.id, true).subscribe({
+      next: () => this.cargarInsumos(),
+      error: () => {
+        this.error.set('No se pudo reactivar el insumo.');
       },
     });
   }
@@ -728,12 +764,15 @@ export class InventarioComponent implements OnInit {
   constructor(
     private insumosService: InsumosService,
     private proveedoresService: ProveedoresService,
+    private comprasService: ComprasService,
+    public negocioService: NegocioService,
     private authService: AuthService,
     public themeService: ThemeService,
     private router: Router,
   ) {}
 
   ngOnInit(): void {
+    this.negocioService.cargar();
     this.cargarInsumos();
     this.cargarProveedores();
     this.cargarCategorias();
@@ -1139,10 +1178,10 @@ export class InventarioComponent implements OnInit {
     this.router.navigate(['/embalajes']);
   }
 
-  /** Lleva al módulo de pedidos a proveedores (cierra la ventana de entrada). */
+  /** Abre "Comprar" (cierra la ventana de entrada primero). */
   irACompras(): void {
     this.cerrarMovimiento();
-    this.router.navigate(['/compras']);
+    this.abrirComprar();
   }
 
   volverAlDashboard(): void {
@@ -1200,6 +1239,316 @@ export class InventarioComponent implements OnInit {
           new Map(mapa).set(insumo.id, error.error?.error || 'No se pudo guardar.'),
         );
       },
+    });
+  }
+
+  // =============================================================================
+  // "Comprar" (2026-12-29) — reemplaza al módulo "Compras" (eliminado): qué
+  // insumos ya están bajo su mínimo, agrupados por proveedor, con una
+  // cantidad sugerida (el servidor repone hasta el doble del mínimo, ver
+  // routes/compras.js) editable; de aquí se copia la lista, se abre
+  // WhatsApp o se imprime un ticket. La gestión de Proveedores (que antes
+  // vivía en esa misma pantalla, pestaña "Proveedores") se dobla aquí
+  // también — ya no hay ningún otro lugar donde editar/desactivar uno.
+  // =============================================================================
+  mostrarComprar = signal(false);
+  pestanaComprar = signal<'surtir' | 'proveedores'>('surtir');
+
+  sugerenciasCompra = signal<SugerenciaCompra[]>([]);
+  cargandoSugerenciasCompra = signal(true);
+  errorSugerenciasCompra = signal('');
+  // insumo_id → cantidad (texto) de los renglones SELECCIONADOS para la lista.
+  seleccionCompra = signal<Map<number, string>>(new Map());
+  avisoCopiadoCompra = signal('');
+  comparandoInsumoCompra = signal<{ nombre: string; precios: PrecioProveedor[] } | null>(null);
+
+  gruposComprar = computed<GrupoComprar[]>(() => {
+    const mapa = new Map<number | null, GrupoComprar>();
+    for (const s of this.sugerenciasCompra()) {
+      const llave = s.proveedor_id;
+      if (!mapa.has(llave)) {
+        mapa.set(llave, {
+          proveedorId: llave,
+          proveedor: s.proveedor ?? 'Sin proveedor asignado',
+          items: [],
+        });
+      }
+      mapa.get(llave)!.items.push(s);
+    }
+    return [...mapa.values()];
+  });
+
+  abrirComprar(): void {
+    this.mostrarComprar.set(true);
+    this.pestanaComprar.set('surtir');
+    this.cargarSugerenciasCompra();
+    this.cargarProveedoresGestion();
+  }
+
+  cerrarComprar(): void {
+    this.mostrarComprar.set(false);
+    this.comparandoInsumoCompra.set(null);
+    this.formProveedorGestion.set(null);
+    this.proveedorGestionAEliminar.set(null);
+  }
+
+  cambiarPestanaComprar(p: 'surtir' | 'proveedores'): void {
+    this.pestanaComprar.set(p);
+  }
+
+  cargarSugerenciasCompra(): void {
+    this.cargandoSugerenciasCompra.set(true);
+    this.errorSugerenciasCompra.set('');
+    this.comprasService.sugerencias().subscribe({
+      next: (lista) => {
+        this.sugerenciasCompra.set(lista);
+        // Por defecto se marca todo lo que tenga una cantidad sugerida mayor a 0.
+        const mapa = new Map<number, string>();
+        for (const s of lista) {
+          if (s.cantidad_sugerida > 0) mapa.set(s.insumo_id, String(s.cantidad_sugerida));
+        }
+        this.seleccionCompra.set(mapa);
+        this.cargandoSugerenciasCompra.set(false);
+      },
+      error: () => {
+        this.errorSugerenciasCompra.set('No se pudo calcular lo que hay que surtir.');
+        this.cargandoSugerenciasCompra.set(false);
+      },
+    });
+  }
+
+  estaSeleccionadoCompra(id: number): boolean {
+    return this.seleccionCompra().has(id);
+  }
+
+  cantidadDeCompra(id: number): string {
+    return this.seleccionCompra().get(id) ?? '';
+  }
+
+  alternarSeleccionCompra(s: SugerenciaCompra): void {
+    this.seleccionCompra.update((m) => {
+      const nuevo = new Map(m);
+      if (nuevo.has(s.insumo_id)) nuevo.delete(s.insumo_id);
+      else
+        nuevo.set(
+          s.insumo_id,
+          String(s.cantidad_sugerida > 0 ? s.cantidad_sugerida : s.cantidad_minima),
+        );
+      return nuevo;
+    });
+  }
+
+  cambiarCantidadCompra(id: number, texto: string): void {
+    this.seleccionCompra.update((m) => new Map(m).set(id, texto));
+  }
+
+  seleccionadosDeCompra(grupo: GrupoComprar): number {
+    return grupo.items.filter((i) => this.seleccionCompra().has(i.insumo_id)).length;
+  }
+
+  // Costo estimado del grupo (solo renglones seleccionados con costo conocido).
+  estimadoDeCompra(grupo: GrupoComprar): number {
+    let total = 0;
+    for (const i of grupo.items) {
+      const cant = Number(this.seleccionCompra().get(i.insumo_id));
+      if (Number.isFinite(cant) && i.costo_unitario !== null) total += cant * i.costo_unitario;
+    }
+    return total;
+  }
+
+  // Texto del pedido de un proveedor, listo para pegarlo en WhatsApp o dictarlo por teléfono.
+  textoListaCompra(grupo: GrupoComprar): string {
+    const renglones: string[] = [];
+    for (const i of grupo.items) {
+      const texto = this.seleccionCompra().get(i.insumo_id);
+      if (texto === undefined) continue;
+      renglones.push(`- ${i.nombre}: ${texto} ${i.unidad_medida}`);
+    }
+    return 'Hola, necesito:\n' + renglones.join('\n');
+  }
+
+  /** Copia la lista de un proveedor al portapapeles. */
+  async copiarListaCompra(grupo: GrupoComprar): Promise<void> {
+    this.avisoCopiadoCompra.set('');
+    try {
+      await navigator.clipboard.writeText(this.textoListaCompra(grupo));
+      this.avisoCopiadoCompra.set(`Lista de ${grupo.proveedor} copiada.`);
+    } catch {
+      this.avisoCopiadoCompra.set('No se pudo copiar. Anota la lista a mano.');
+    }
+  }
+
+  /** Enlace de WhatsApp con la lista ya escrita (solo si el proveedor tiene teléfono). */
+  enlaceWhatsAppCompra(grupo: GrupoComprar): string | null {
+    const prov = this.proveedoresGestion().find((p) => p.id === grupo.proveedorId);
+    const digitos = (prov?.telefono ?? '').replace(/\D/g, '');
+    if (digitos.length < 10) return null;
+    const numero = digitos.length === 10 ? '52' + digitos : digitos;
+    return `https://wa.me/${numero}?text=${encodeURIComponent(this.textoListaCompra(grupo))}`;
+  }
+
+  verPreciosCompra(s: SugerenciaCompra): void {
+    this.comprasService.precios(s.insumo_id).subscribe({
+      next: (precios) => this.comparandoInsumoCompra.set({ nombre: s.nombre, precios }),
+      error: () => this.comparandoInsumoCompra.set({ nombre: s.nombre, precios: [] }),
+    });
+  }
+
+  // Ticket en texto plano de la lista de compra (2026-12-29): respaldo para
+  // imprimir en cualquier impresora (incluida una térmica sin driver
+  // gráfico) — mismo patrón de 32 columnas que el ticket de venta del POS
+  // y el listado de retiros de Caja (ver core/ticket-formato.ts). Solo
+  // incluye lo SELECCIONADO, agrupado por proveedor igual que en pantalla.
+  textoPlanoCompra(): string {
+    const filas: string[] = [];
+    filas.push(centrar(sinAcentos(this.negocioService.datos().nombre.toUpperCase())));
+    filas.push(LINEA_DOBLE);
+    filas.push(centrar('LISTA DE COMPRA'));
+    filas.push(LINEA_DOBLE);
+
+    const grupos = this.gruposComprar().filter((g) => this.seleccionadosDeCompra(g) > 0);
+    if (grupos.length === 0) {
+      filas.push(sinAcentos('Nada seleccionado.'));
+    } else {
+      let totalEstimado = 0;
+      for (const grupo of grupos) {
+        filas.push(sinAcentos(grupo.proveedor.toUpperCase()));
+        for (const item of grupo.items) {
+          const cantidad = this.seleccionCompra().get(item.insumo_id);
+          if (cantidad === undefined) continue;
+          filas.push(sinAcentos(`- ${item.nombre}: ${cantidad} ${item.unidad_medida}`));
+        }
+        const estimado = this.estimadoDeCompra(grupo);
+        if (estimado > 0) {
+          totalEstimado += estimado;
+          filas.push(sinAcentos(`  estimado ${dinero(estimado)}`));
+        }
+        filas.push(LINEA_SIMPLE);
+      }
+      if (totalEstimado > 0) {
+        filas.push(sinAcentos(`Total estimado: ${dinero(totalEstimado)}`));
+        filas.push(LINEA_SIMPLE);
+      }
+    }
+    return filas.join('\n');
+  }
+
+  imprimirTicketCompra(): void {
+    window.print();
+  }
+
+  // ===================== Proveedores (gestión, dobla aquí desde 2026-12-29) ====
+  proveedoresGestion = signal<Proveedor[]>([]);
+  cargandoProveedoresGestion = signal(true);
+  formProveedorGestion = signal<{
+    id: number | null;
+    nombre: string;
+    contacto: string;
+    telefono: string;
+  } | null>(null);
+  guardandoProveedorGestion = signal(false);
+  errorProveedorGestion = signal('');
+  proveedorGestionAEliminar = signal<Proveedor | null>(null);
+  errorEliminarProveedorGestion = signal('');
+  resultadoEliminarProveedorGestion = signal<string | null>(null);
+
+  // Siempre con todos=true: aquí hay que poder ver y reactivar los
+  // desactivados, a diferencia del selector del formulario de insumo
+  // (cargarProveedores(), solo activos).
+  cargarProveedoresGestion(): void {
+    this.cargandoProveedoresGestion.set(true);
+    this.proveedoresService.listar(true).subscribe({
+      next: (lista) => {
+        this.proveedoresGestion.set(lista);
+        this.cargandoProveedoresGestion.set(false);
+      },
+      error: () => this.cargandoProveedoresGestion.set(false),
+    });
+  }
+
+  abrirFormProveedorGestion(p?: Proveedor): void {
+    this.errorProveedorGestion.set('');
+    this.formProveedorGestion.set({
+      id: p?.id ?? null,
+      nombre: p?.nombre ?? '',
+      contacto: p?.contacto ?? '',
+      telefono: p?.telefono ?? '',
+    });
+  }
+
+  campoProveedorGestion(campo: 'nombre' | 'contacto' | 'telefono', texto: string): void {
+    this.formProveedorGestion.update((f) => (f ? { ...f, [campo]: texto } : f));
+  }
+
+  guardarProveedorGestion(): void {
+    const f = this.formProveedorGestion();
+    if (!f || !f.nombre.trim()) {
+      this.errorProveedorGestion.set('El nombre del proveedor es obligatorio.');
+      return;
+    }
+    this.guardandoProveedorGestion.set(true);
+    const datos = {
+      nombre: f.nombre.trim(),
+      contacto: f.contacto.trim(),
+      telefono: f.telefono.trim(),
+    };
+    const peticion =
+      f.id === null
+        ? this.proveedoresService.crear(datos)
+        : this.proveedoresService.editar(f.id, datos);
+    peticion.subscribe({
+      next: () => {
+        this.guardandoProveedorGestion.set(false);
+        this.formProveedorGestion.set(null);
+        this.cargarProveedoresGestion();
+        this.cargarProveedores(); // refresca también el selector del formulario de insumo
+      },
+      error: (e: HttpErrorResponse) => {
+        this.guardandoProveedorGestion.set(false);
+        this.errorProveedorGestion.set(e.error?.error || 'No se pudo guardar el proveedor.');
+      },
+    });
+  }
+
+  abrirEliminarProveedorGestion(p: Proveedor): void {
+    this.errorEliminarProveedorGestion.set('');
+    this.resultadoEliminarProveedorGestion.set(null);
+    this.proveedorGestionAEliminar.set(p);
+  }
+
+  cerrarEliminarProveedorGestion(): void {
+    this.proveedorGestionAEliminar.set(null);
+  }
+
+  confirmarEliminarProveedorGestion(): void {
+    const p = this.proveedorGestionAEliminar();
+    if (!p) return;
+    this.proveedoresService.eliminar(p.id).subscribe({
+      next: (resultado) => {
+        this.cargarProveedoresGestion();
+        this.cargarProveedores();
+        if (resultado.desactivado) {
+          this.resultadoEliminarProveedorGestion.set(
+            resultado.mensaje ?? 'Ya tenía historial ligado — se desactivó en su lugar.',
+          );
+        } else {
+          this.proveedorGestionAEliminar.set(null);
+        }
+      },
+      error: (e: HttpErrorResponse) =>
+        this.errorEliminarProveedorGestion.set(
+          e.error?.error || 'No se pudo eliminar el proveedor.',
+        ),
+    });
+  }
+
+  reactivarProveedorGestion(p: Proveedor): void {
+    this.proveedoresService.activar(p.id, true).subscribe({
+      next: () => {
+        this.cargarProveedoresGestion();
+        this.cargarProveedores();
+      },
+      error: () => this.errorProveedorGestion.set('No se pudo reactivar el proveedor.'),
     });
   }
 }

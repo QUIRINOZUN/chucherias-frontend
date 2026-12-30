@@ -48,6 +48,11 @@ export interface Insumo {
   // unidad_medida — cambiarla reinterpreta en silencio toda cantidad ya
   // guardada (movimientos y recetas asumen que esa columna nunca cambia).
   en_uso: boolean;
+  // "Eliminar sin bloquear por historial" (2026-12-29): un insumo con
+  // historial real (mermas, ventas) no se puede borrar de verdad — se
+  // desactiva en su lugar en vez de quedar bloqueado sin alternativa. La
+  // lista sigue mostrando TODOS los insumos (mismo criterio que Usuarios).
+  activo: boolean;
 }
 
 // Datos para crear/editar un insumo.
@@ -161,9 +166,25 @@ export class InsumosService {
     });
   }
 
-  // DELETE /api/insumos/:id — elimina un insumo (409 si lo usa una receta).
-  eliminar(id: number): Observable<{ mensaje: string }> {
-    return this.http.delete<{ mensaje: string }>(`${this.apiUrl}/insumos/${id}`);
+  // DELETE /api/insumos/:id — elimina un insumo si nunca se usó; 409 si lo
+  // usa una receta (hay que quitarlo de ahí primero); si ya tiene historial
+  // real (mermas, ventas) se DESACTIVA en su lugar (2026-12-29) en vez de
+  // bloquearse sin alternativa — `eliminado`/`desactivado` dicen cuál pasó.
+  eliminar(
+    id: number,
+  ): Observable<{ mensaje?: string; eliminado?: boolean; desactivado?: boolean; id?: number }> {
+    return this.http.delete<{
+      mensaje?: string;
+      eliminado?: boolean;
+      desactivado?: boolean;
+      id?: number;
+    }>(`${this.apiUrl}/insumos/${id}`);
+  }
+
+  // PATCH /api/insumos/:id/activo — activar/desactivar (2026-12-29), para
+  // reactivar un insumo que el DELETE de arriba desactivó.
+  activar(id: number, activo: boolean): Observable<Insumo> {
+    return this.http.patch<Insumo>(`${this.apiUrl}/insumos/${id}/activo`, { activo });
   }
 
   // POST /api/insumos/:id/entrada — registrar mercancía recibida.

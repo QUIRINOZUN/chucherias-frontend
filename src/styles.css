@@ -137,8 +137,6 @@
      criterio ya validado para el resto de --mod-* que se usan como fondo
      sólido de botón (no solo borde/acento). */
   --mod-gastos: #786f08;
-  /* Compras comparte la familia de Inventario (mismo dominio: abastecer). */
-  --mod-compras: var(--mod-inventario);
   /* grafito/tinta — Bitácora (2026-10-30): tercer módulo "neutro" (junto a
      Reportes y Checklist) — un registro de auditoría no es un dominio de
      negocio propio, así que sigue el mismo criterio de no sumar un tono

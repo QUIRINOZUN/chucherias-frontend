@@ -47,7 +47,6 @@ import { ChecklistComponent } from './checklist/checklist';
 import { NominaComponent } from './nomina/nomina';
 import { VentasEspecialesComponent } from './ventas-especiales/ventas-especiales';
 import { GastosComponent } from './gastos/gastos';
-import { ComprasComponent } from './compras/compras';
 import { EmbalajesComponent } from './embalajes/embalajes';
 import { BitacoraComponent } from './bitacora/bitacora';
 import { TicketComponent } from './ticket/ticket';
@@ -146,12 +145,6 @@ export const routes: Routes = [
     path: 'ventas-especiales',
     component: VentasEspecialesComponent,
     canActivate: [authGuard, rolGuard('administrador', 'encargado', 'cajero')],
-  },
-  // Compras a proveedores (2026-11-16): costos y abastecimiento, mismo criterio que Inventario.
-  {
-    path: 'compras',
-    component: ComprasComponent,
-    canActivate: [authGuard, rolGuard('administrador', 'encargado')],
   },
   // Embalajes y decoraciones (2026-11-17): parte de Inventario, mismos roles.
   {

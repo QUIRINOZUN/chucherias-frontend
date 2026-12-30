@@ -14,6 +14,9 @@ export interface Proveedor {
   nombre: string;
   contacto: string | null;
   telefono: string | null;
+  // "Eliminar sin bloquear por historial" (2026-12-29): se desactiva en vez
+  // de borrarse si ya está ligado a insumos/compras/gastos.
+  activo: boolean;
 }
 
 export interface NuevoProveedor {
@@ -28,9 +31,12 @@ export class ProveedoresService {
 
   constructor(private http: HttpClient) {}
 
-  // GET /api/proveedores
-  listar(): Observable<Proveedor[]> {
-    return this.http.get<Proveedor[]>(`${this.apiUrl}/proveedores`);
+  // GET /api/proveedores?todos=1 — solo activos por default; todos=true
+  // también trae los desactivados (para la pantalla de gestión).
+  listar(todos = false): Observable<Proveedor[]> {
+    return this.http.get<Proveedor[]>(`${this.apiUrl}/proveedores`, {
+      params: todos ? { todos: '1' } : {},
+    });
   }
 
   // POST /api/proveedores
@@ -43,8 +49,22 @@ export class ProveedoresService {
     return this.http.patch<Proveedor>(`${this.apiUrl}/proveedores/${id}`, datos);
   }
 
-  // DELETE /api/proveedores/:id — 409 si ya está ligado a insumos, compras o gastos.
-  eliminar(id: number): Observable<{ id: number; eliminado: boolean }> {
-    return this.http.delete<{ id: number; eliminado: boolean }>(`${this.apiUrl}/proveedores/${id}`);
+  // DELETE /api/proveedores/:id — elimina si nunca se usó; si ya tiene
+  // historial ligado (insumos, compras, gastos) se DESACTIVA en su lugar
+  // (2026-12-29) — `eliminado`/`desactivado` dicen cuál pasó.
+  eliminar(
+    id: number,
+  ): Observable<{ id: number; eliminado?: boolean; desactivado?: boolean; mensaje?: string }> {
+    return this.http.delete<{
+      id: number;
+      eliminado?: boolean;
+      desactivado?: boolean;
+      mensaje?: string;
+    }>(`${this.apiUrl}/proveedores/${id}`);
+  }
+
+  // PATCH /api/proveedores/:id/activo — activar/desactivar (2026-12-29).
+  activar(id: number, activo: boolean): Observable<Proveedor> {
+    return this.http.patch<Proveedor>(`${this.apiUrl}/proveedores/${id}/activo`, { activo });
   }
 }

@@ -69,6 +69,10 @@
                para que la lista empiece más arriba; en pantallas anchas siguen
                apiladas en la columna de controles. -->
           <div class="controles-secundarios">
+            <button type="button" class="boton-captura-costos" (click)="abrirComprar()">
+              Comprar
+            </button>
+
             <button type="button" class="boton-captura-costos" (click)="abrirCapturaCostos()">
               Captura de costos ({{ totalConCosto() }}/{{ totalInsumosReal() }})
             </button>
@@ -238,6 +242,7 @@
                     <li
                       class="tarjeta-insumo"
                       [class.tarjeta-alerta]="insumo.alerta"
+                      [class.tarjeta-inactiva]="!insumo.activo"
                       [class]="'nivel-' + nivelDe(insumo)"
                     >
                       <!-- Nombre + datos secundarios a la izquierda, existencia en
@@ -245,7 +250,12 @@
                            es el dato que más se necesita identificar de un vistazo). -->
                       <div class="insumo-principal">
                         <div class="insumo-info">
-                          <span class="insumo-nombre">{{ insumo.nombre }}</span>
+                          <span class="insumo-nombre">
+                            {{ insumo.nombre }}
+                            @if (!insumo.activo) {
+                              <span class="badge-inactivo">Inactivo</span>
+                            }
+                          </span>
                           <span class="insumo-detalle-secundario">
                             mín. {{ valorMostrado(insumo, insumo.cantidad_minima) }}
                             {{ unidadMostrada(insumo) }}
@@ -366,14 +376,24 @@
                                     : 'Historial'
                                 }}
                               </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                class="menu-accion-peligro"
-                                (click)="abrirEliminarInsumo(insumo)"
-                              >
-                                Eliminar insumo
-                              </button>
+                              @if (insumo.activo) {
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  class="menu-accion-peligro"
+                                  (click)="abrirEliminarInsumo(insumo)"
+                                >
+                                  Eliminar insumo
+                                </button>
+                              } @else {
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  (click)="reactivarInsumo(insumo)"
+                                >
+                                  Reactivar insumo
+                                </button>
+                              }
                             </div>
                           }
                         </div>
@@ -677,9 +697,9 @@
           <div class="aviso-entrada">
             <strong>Úsalo cuando llegue mercancía.</strong> Escribe cuánto llegó y, si quieres,
             cuánto pagaste en total: así sube la existencia y se guarda el costo de ese insumo. Si
-            todavía no compraste, mira qué falta en <em>Compras</em>.
+            todavía no compraste, mira qué falta surtir.
             <button type="button" class="enlace-aviso-entrada" (click)="irACompras()">
-              Ir a Compras
+              Ver qué hace falta comprar
             </button>
           </div>
         }
@@ -868,32 +888,42 @@
         (cerrarConEscape)="cerrarEliminarInsumo()"
       >
         <h2>Eliminar insumo</h2>
-        <p class="texto-confirmacion">
-          ¿Eliminar <strong>{{ insumo.nombre }}</strong
-          >? Se borra también su historial de entradas y compras. No se puede deshacer. Si alguna
-          receta lo usa, el sistema no lo permitirá.
-        </p>
-        @if (errorEliminarInsumo()) {
-          <p class="mensaje-error">{{ errorEliminarInsumo() }}</p>
+        @if (resultadoEliminarInsumo(); as resultado) {
+          <p class="conteo-exito">{{ resultado }}</p>
+          <div class="acciones-formulario">
+            <button type="button" class="boton-cancelar" (click)="cerrarEliminarInsumo()">
+              Cerrar
+            </button>
+          </div>
+        } @else {
+          <p class="texto-confirmacion">
+            ¿Eliminar <strong>{{ insumo.nombre }}</strong
+            >? Si alguna receta lo usa, el sistema no lo permitirá (hay que quitarlo de la receta
+            primero). Si ya tiene mermas o ventas registradas, se desactivará en vez de borrarse —
+            para no perder ese historial.
+          </p>
+          @if (errorEliminarInsumo()) {
+            <p class="mensaje-error">{{ errorEliminarInsumo() }}</p>
+          }
+          <div class="acciones-formulario">
+            <button
+              type="button"
+              class="boton-cancelar"
+              (click)="cerrarEliminarInsumo()"
+              [disabled]="eliminandoInsumo()"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="boton-confirmar-eliminar"
+              [disabled]="eliminandoInsumo()"
+              (click)="confirmarEliminarInsumo()"
+            >
+              {{ eliminandoInsumo() ? 'Eliminando...' : 'Sí, eliminar' }}
+            </button>
+          </div>
         }
-        <div class="acciones-formulario">
-          <button
-            type="button"
-            class="boton-cancelar"
-            (click)="cerrarEliminarInsumo()"
-            [disabled]="eliminandoInsumo()"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            class="boton-confirmar-eliminar"
-            [disabled]="eliminandoInsumo()"
-            (click)="confirmarEliminarInsumo()"
-          >
-            {{ eliminandoInsumo() ? 'Eliminando...' : 'Sí, eliminar' }}
-          </button>
-        </div>
       </div>
     </div>
   }
@@ -1082,7 +1112,9 @@
             regístralo antes como Merma para que salga en el reporte de mermas.
           </p>
           @if (rev.diferencias.length === 0) {
-            <p class="mensaje-estado">Todo coincide con el sistema: no hay nada que ajustar.</p>
+            <p class="mensaje-estado">
+              Todo coincide con el conteo teórico: no hay nada que ajustar.
+            </p>
           } @else {
             <ul class="lista-captura-costos">
               @for (d of rev.diferencias; track d.insumo_id) {
@@ -1090,7 +1122,8 @@
                   <div class="fila-captura-costo-nombre">
                     <span>{{ d.nombre }}</span>
                     <span class="fila-captura-costo-unidad">
-                      sistema {{ d.sistema }} → contado {{ d.contada }} {{ d.unidad_medida }}
+                      conteo teórico {{ d.sistema }} → contado {{ d.contada }}
+                      {{ d.unidad_medida }}
                     </span>
                   </div>
                   <strong
@@ -1144,7 +1177,7 @@
                 <div class="fila-captura-costo-nombre">
                   <span>{{ insumo.nombre }}</span>
                   <span class="fila-captura-costo-unidad">
-                    sistema: {{ insumo.existencia }} {{ insumo.unidad_medida }}
+                    conteo teórico: {{ insumo.existencia }} {{ insumo.unidad_medida }}
                   </span>
                 </div>
                 <div class="fila-conteo-campo">
@@ -1201,6 +1234,382 @@
             </button>
           </div>
         }
+      </div>
+    </div>
+  }
+
+  <!-- "Comprar" (2026-12-29): reemplaza al módulo "Compras" — qué insumos
+       están bajo su mínimo (agrupados por proveedor, cantidad sugerida =
+       doble del mínimo, editable) y la gestión de Proveedores, que antes
+       vivía en esa misma pantalla y ya no tiene ningún otro lugar. -->
+  @if (mostrarComprar()) {
+    <div class="overlay">
+      <div
+        class="panel-comprar"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Comprar"
+        appFocoDialogo
+        (cerrarConEscape)="cerrarComprar()"
+      >
+        <h2>Comprar</h2>
+
+        <nav class="tabs-compras" role="tablist" aria-label="Secciones de comprar">
+          <button
+            type="button"
+            role="tab"
+            class="tab-compras"
+            [class.tab-compras-activa]="pestanaComprar() === 'surtir'"
+            [attr.aria-selected]="pestanaComprar() === 'surtir'"
+            (click)="cambiarPestanaComprar('surtir')"
+          >
+            Por surtir
+            @if (sugerenciasCompra().length > 0) {
+              <span class="contador-tab">{{ sugerenciasCompra().length }}</span>
+            }
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab-compras"
+            [class.tab-compras-activa]="pestanaComprar() === 'proveedores'"
+            [attr.aria-selected]="pestanaComprar() === 'proveedores'"
+            (click)="cambiarPestanaComprar('proveedores')"
+          >
+            Proveedores
+          </button>
+        </nav>
+
+        <!-- ========================= POR SURTIR ========================= -->
+        @if (pestanaComprar() === 'surtir') {
+          <p class="ayuda-compras">
+            Estos insumos ya están por debajo de su mínimo. La cantidad sugerida repone hasta el
+            doble del mínimo. Ajusta lo que necesites, copia la lista, ábrela en WhatsApp o imprime
+            un ticket. Cuando llegue la mercancía, regístrala con "Entrada".
+          </p>
+          @if (avisoCopiadoCompra()) {
+            <p class="aviso-exito">{{ avisoCopiadoCompra() }}</p>
+          }
+          @if (cargandoSugerenciasCompra()) {
+            <div class="esqueleto esqueleto-grupo-compras" aria-hidden="true"></div>
+          } @else if (errorSugerenciasCompra()) {
+            <p class="mensaje-estado mensaje-error">{{ errorSugerenciasCompra() }}</p>
+          } @else if (gruposComprar().length === 0) {
+            <p class="mensaje-estado">
+              Nada por surtir: ningún insumo con mínimo está por debajo de él.
+            </p>
+          } @else {
+            <button
+              type="button"
+              class="boton-imprimir-compra"
+              [disabled]="sugerenciasCompra().length === 0"
+              (click)="imprimirTicketCompra()"
+            >
+              Imprimir ticket de la lista completa
+            </button>
+            @for (g of gruposComprar(); track g.proveedorId) {
+              <section class="grupo-compras">
+                <header class="grupo-compras-encabezado">
+                  <div>
+                    <h3>{{ g.proveedor }}</h3>
+                    <span class="grupo-compras-sub">
+                      {{ seleccionadosDeCompra(g) }} de {{ g.items.length }} marcados
+                      @if (estimadoDeCompra(g) > 0) {
+                        · estimado {{ estimadoDeCompra(g) | currency: 'MXN' }}
+                      }
+                    </span>
+                  </div>
+                  <div class="acciones-grupo-compras">
+                    <button
+                      type="button"
+                      class="boton-compras-principal"
+                      [disabled]="seleccionadosDeCompra(g) === 0"
+                      (click)="copiarListaCompra(g)"
+                    >
+                      Copiar lista
+                    </button>
+                    @if (enlaceWhatsAppCompra(g); as enlace) {
+                      <a
+                        class="boton-compras-secundario"
+                        [href]="enlace"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        WhatsApp
+                      </a>
+                    }
+                  </div>
+                </header>
+                <ul class="lista-surtir">
+                  @for (s of g.items; track s.insumo_id) {
+                    <li class="fila-surtir">
+                      <label class="fila-surtir-marca">
+                        <input
+                          type="checkbox"
+                          [checked]="estaSeleccionadoCompra(s.insumo_id)"
+                          (change)="alternarSeleccionCompra(s)"
+                          [attr.aria-label]="'Incluir ' + s.nombre + ' en la lista'"
+                        />
+                        <span class="fila-surtir-texto">
+                          <span class="fila-surtir-nombre">{{ s.nombre }}</span>
+                          <span class="fila-surtir-detalle">
+                            hay {{ s.existencia | number: '1.0-2' }} · mínimo
+                            {{ s.cantidad_minima | number: '1.0-2' }} {{ s.unidad_medida }}
+                          </span>
+                        </span>
+                      </label>
+                      <div class="fila-surtir-campo">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputmode="decimal"
+                          [attr.aria-label]="'Cantidad a pedir de ' + s.nombre"
+                          [disabled]="!estaSeleccionadoCompra(s.insumo_id)"
+                          [value]="cantidadDeCompra(s.insumo_id)"
+                          (input)="cambiarCantidadCompra(s.insumo_id, $any($event.target).value)"
+                        />
+                        <span class="unidad-surtir">{{ s.unidad_medida }}</span>
+                        <button
+                          type="button"
+                          class="boton-enlace-compras"
+                          (click)="verPreciosCompra(s)"
+                          [attr.aria-label]="'Comparar precios de ' + s.nombre"
+                        >
+                          Precios
+                        </button>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
+        }
+
+        <!-- ========================= PROVEEDORES ========================= -->
+        @if (pestanaComprar() === 'proveedores') {
+          <div class="barra-proveedores">
+            <button
+              type="button"
+              class="boton-compras-principal"
+              (click)="abrirFormProveedorGestion()"
+            >
+              + Nuevo proveedor
+            </button>
+          </div>
+          @if (cargandoProveedoresGestion()) {
+            <div class="esqueleto esqueleto-grupo-compras" aria-hidden="true"></div>
+          } @else if (proveedoresGestion().length === 0) {
+            <p class="mensaje-estado">Todavía no hay proveedores. Agrega el primero.</p>
+          } @else {
+            <ul class="lista-proveedores-gestion">
+              @for (p of proveedoresGestion(); track p.id) {
+                <li class="tarjeta-proveedor" [class.tarjeta-inactiva]="!p.activo">
+                  <div class="proveedor-datos">
+                    <strong>
+                      {{ p.nombre }}
+                      @if (!p.activo) {
+                        <span class="badge-inactivo">Inactivo</span>
+                      }
+                    </strong>
+                    <span class="orden-compra-sub">
+                      {{ p.contacto || 'Sin contacto' }}
+                      @if (p.telefono) {
+                        · {{ p.telefono }}
+                      }
+                    </span>
+                  </div>
+                  <div class="proveedor-acciones">
+                    @if (p.activo) {
+                      <button
+                        type="button"
+                        class="boton-enlace-compras"
+                        (click)="abrirFormProveedorGestion(p)"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        class="boton-enlace-compras boton-enlace-peligro"
+                        (click)="abrirEliminarProveedorGestion(p)"
+                      >
+                        Eliminar
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="boton-enlace-compras"
+                        (click)="reactivarProveedorGestion(p)"
+                      >
+                        Reactivar
+                      </button>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        }
+
+        <!-- Ticket de la lista de compra, en texto plano (2026-12-29): mismo
+             respaldo que el comprobante de venta del POS — oculto en
+             pantalla, visible SOLO al imprimir (ver @media print en
+             inventario.css), para impresoras sin driver gráfico. -->
+        <img
+          [src]="negocioService.logoUrl()"
+          alt=""
+          class="comprobante-logo-impresion"
+          aria-hidden="true"
+        />
+        <pre class="comprobante-texto-plano" aria-hidden="true">{{ textoPlanoCompra() }}</pre>
+
+        <div class="acciones-formulario">
+          <button type="button" class="boton-cancelar" (click)="cerrarComprar()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- "Comprar" → Proveedores: ventana de alta/edición. -->
+  @if (formProveedorGestion(); as f) {
+    <div class="overlay">
+      <div
+        class="panel-formulario"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Proveedor"
+        appFocoDialogo
+        (cerrarConEscape)="formProveedorGestion.set(null)"
+      >
+        <h2>{{ f.id === null ? 'Nuevo proveedor' : 'Editar proveedor' }}</h2>
+        <label class="campo-compras">
+          Nombre *
+          <input
+            type="text"
+            [value]="f.nombre"
+            (input)="campoProveedorGestion('nombre', $any($event.target).value)"
+          />
+        </label>
+        <label class="campo-compras">
+          Contacto
+          <input
+            type="text"
+            [value]="f.contacto"
+            (input)="campoProveedorGestion('contacto', $any($event.target).value)"
+          />
+        </label>
+        <label class="campo-compras">
+          Teléfono
+          <input
+            type="tel"
+            inputmode="tel"
+            [value]="f.telefono"
+            (input)="campoProveedorGestion('telefono', $any($event.target).value)"
+          />
+        </label>
+        @if (errorProveedorGestion()) {
+          <p class="mensaje-error">{{ errorProveedorGestion() }}</p>
+        }
+        <div class="acciones-formulario">
+          <button type="button" class="boton-cancelar" (click)="formProveedorGestion.set(null)">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="boton-confirmar"
+            [disabled]="guardandoProveedorGestion()"
+            (click)="guardarProveedorGestion()"
+          >
+            {{ guardandoProveedorGestion() ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- "Comprar" → Proveedores: confirmar eliminar (o aviso de que se desactivó). -->
+  @if (proveedorGestionAEliminar(); as p) {
+    <div class="overlay">
+      <div
+        class="panel-formulario"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Eliminar proveedor"
+        appFocoDialogo
+        (cerrarConEscape)="cerrarEliminarProveedorGestion()"
+      >
+        <h2>Eliminar proveedor</h2>
+        @if (resultadoEliminarProveedorGestion(); as resultado) {
+          <p class="conteo-exito">{{ resultado }}</p>
+          <div class="acciones-formulario">
+            <button type="button" class="boton-cancelar" (click)="cerrarEliminarProveedorGestion()">
+              Cerrar
+            </button>
+          </div>
+        } @else {
+          <p class="texto-confirmacion">
+            ¿Eliminar a <strong>{{ p.nombre }}</strong
+            >? Si ya está ligado a insumos, compras o gastos, se desactivará en vez de borrarse.
+          </p>
+          @if (errorEliminarProveedorGestion()) {
+            <p class="mensaje-error">{{ errorEliminarProveedorGestion() }}</p>
+          }
+          <div class="acciones-formulario">
+            <button type="button" class="boton-cancelar" (click)="cerrarEliminarProveedorGestion()">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="boton-confirmar-eliminar"
+              (click)="confirmarEliminarProveedorGestion()"
+            >
+              Sí, eliminar
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- "Comprar" → Por surtir: comparar precios por proveedor de un insumo. -->
+  @if (comparandoInsumoCompra(); as c) {
+    <div class="overlay">
+      <div
+        class="panel-formulario"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="'Precios de ' + c.nombre"
+        appFocoDialogo
+        (cerrarConEscape)="comparandoInsumoCompra.set(null)"
+      >
+        <h2>Precios de {{ c.nombre }}</h2>
+        @if (c.precios.length === 0) {
+          <p class="ayuda-compras">
+            Todavía no hay compras con costo registradas de este insumo. Se llenará solo al
+            registrar una "Entrada" con costo.
+          </p>
+        } @else {
+          <ul class="lista-precios-proveedor">
+            @for (p of c.precios; track p.proveedor_id) {
+              <li class="fila-surtir">
+                <span class="fila-surtir-texto">
+                  <span class="fila-surtir-nombre">{{ p.proveedor }}</span>
+                  <span class="fila-surtir-detalle">
+                    {{ p.compras }} {{ p.compras === 1 ? 'compra' : 'compras' }} · última
+                    {{ p.ultima_fecha | date: 'dd/MM/yyyy' }}
+                  </span>
+                </span>
+                <strong>{{ p.ultimo_costo | currency: 'MXN' }}</strong>
+              </li>
+            }
+          </ul>
+        }
+        <div class="acciones-formulario">
+          <button type="button" class="boton-cancelar" (click)="comparandoInsumoCompra.set(null)">
+            Cerrar
+          </button>
+        </div>
       </div>
     </div>
   }
