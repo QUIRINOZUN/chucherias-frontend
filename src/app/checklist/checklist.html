@@ -276,8 +276,18 @@
               @for (item of itemsGestionDe(tipo); track item.id) {
                 <li class="item-paso-gestion" [class.item-paso-gestion-inactivo]="!item.activo">
                   <span>{{ item.descripcion }}</span>
-                  <button type="button" class="boton-activar-paso" (click)="cambiarActivo(item)">
-                    {{ item.activo ? 'Desactivar' : 'Activar' }}
+                  <button
+                    type="button"
+                    class="boton-activar-paso"
+                    [class.boton-quitar-paso]="item.activo"
+                    [attr.aria-label]="
+                      (item.activo ? 'Desactivar' : 'Activar') + ' ' + item.descripcion
+                    "
+                    (click)="cambiarActivo(item)"
+                  >
+                    <svg class="icono" aria-hidden="true">
+                      <use [attr.href]="item.activo ? '#ic-menos' : '#ic-mas'" />
+                    </svg>
                   </button>
                 </li>
               }

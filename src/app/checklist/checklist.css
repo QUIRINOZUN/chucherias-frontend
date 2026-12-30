@@ -524,23 +524,34 @@
   text-decoration: line-through;
 }
 
+/* +/- en vez de texto "Activar"/"Desactivar" (2026-12-29): la fila ya marca
+   lo inactivo con tachado (.item-paso-gestion-inactivo), así que repetir la
+   palabra en el botón era redundante — un ícono +/- ya dice la acción. */
 .boton-activar-paso {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  min-height: 36px;
-  padding: 0 12px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--pos-border);
-  border-radius: var(--radio-pastilla);
+  border-radius: 50%;
   background: none;
-  color: var(--pos-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
+  color: var(--exito-texto);
   cursor: pointer;
+}
+
+.boton-activar-paso .icono {
+  width: 16px;
+  height: 16px;
+}
+
+.boton-quitar-paso {
+  color: var(--peligro-texto);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .boton-activar-paso:hover {
     border-color: var(--acento-modulo);
-    color: var(--pos-text-primary);
   }
 }
 
