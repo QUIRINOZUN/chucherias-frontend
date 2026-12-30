@@ -186,11 +186,24 @@
                 <span class="empleado-nomina-puesto">{{ empleado.puesto }}</span>
                 <span class="empleado-nomina-horas">
                   {{ empleado.horas_trabajadas }} h trabajadas
+                  @if (empleado.horas_justificadas > 0) {
+                    · {{ empleado.horas_justificadas }} h de falta justificada
+                  }
                   @if (empleado.turnos_sin_cerrar > 0) {
                     <span class="aviso-turnos-sin-cerrar">
                       · {{ empleado.turnos_sin_cerrar }}
                       {{
                         empleado.turnos_sin_cerrar === 1 ? 'turno sin cerrar' : 'turnos sin cerrar'
+                      }}
+                    </span>
+                  }
+                  @if (empleado.faltas_injustificadas > 0) {
+                    <span class="aviso-turnos-sin-cerrar">
+                      · {{ empleado.faltas_injustificadas }}
+                      {{
+                        empleado.faltas_injustificadas === 1
+                          ? 'falta injustificada'
+                          : 'faltas injustificadas'
                       }}
                     </span>
                   }

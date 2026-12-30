@@ -87,6 +87,17 @@
         <svg class="icono" aria-hidden="true"><use href="#ic-comanda" /></svg>
         Historial
       </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-asistencias"
+        [class.tab-asistencias-activa]="pestanaActiva() === 'faltas'"
+        [attr.aria-selected]="pestanaActiva() === 'faltas'"
+        (click)="cambiarPestana('faltas')"
+      >
+        <svg class="icono" aria-hidden="true"><use href="#ic-cerrar" /></svg>
+        Faltas
+      </button>
     </nav>
     <div class="tabs-asistencias-desvanecido" aria-hidden="true"></div>
   </div>
@@ -632,7 +643,177 @@
         }
       </section>
     }
+
+    <!-- ========================= SECCIÓN: FALTAS (2026-12-29) =================== -->
+    @if (pestanaActiva() === 'faltas') {
+      <section class="seccion-asistencias">
+        <p class="texto-ayuda-faltas">
+          Una falta justificada paga las horas programadas de ese día en Nómina; una injustificada
+          no paga nada.
+        </p>
+        <button type="button" class="boton-nuevo" (click)="abrirFormFalta()">
+          + Registrar falta
+        </button>
+
+        <div class="filtros-historial">
+          <div class="campo-filtro">
+            <label for="filtro-faltas-desde">Desde</label>
+            <input
+              id="filtro-faltas-desde"
+              type="date"
+              [value]="filtroFaltasDesde()"
+              (change)="cambiarFiltroFaltasDesde($any($event.target).value)"
+            />
+          </div>
+          <div class="campo-filtro">
+            <label for="filtro-faltas-hasta">Hasta</label>
+            <input
+              id="filtro-faltas-hasta"
+              type="date"
+              [value]="filtroFaltasHasta()"
+              (change)="cambiarFiltroFaltasHasta($any($event.target).value)"
+            />
+          </div>
+          <div class="campo-filtro campo-filtro-ancho">
+            <label for="filtro-faltas-empleado">Empleado</label>
+            <select
+              id="filtro-faltas-empleado"
+              (change)="cambiarFiltroFaltasEmpleado($any($event.target).value)"
+            >
+              <option value="" [selected]="!filtroFaltasEmpleadoId()">Todos</option>
+              @for (empleado of empleados(); track empleado.id) {
+                <option [value]="empleado.id" [selected]="empleado.id === filtroFaltasEmpleadoId()">
+                  {{ empleado.nombre }}
+                </option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (hayFiltrosFaltas()) {
+          <button type="button" class="boton-limpiar-filtros" (click)="limpiarFiltrosFaltas()">
+            Limpiar filtros
+          </button>
+        }
+
+        @if (errorFaltas()) {
+          <p class="mensaje-estado mensaje-error">{{ errorFaltas() }}</p>
+        } @else if (cargandoFaltas()) {
+          <p class="mensaje-estado">Consultando faltas...</p>
+        } @else if (faltas().length === 0) {
+          <p class="mensaje-estado">No hay faltas con esos filtros.</p>
+        } @else {
+          <ul class="lista-historial">
+            @for (f of faltas(); track f.id) {
+              <li class="item-historial">
+                <div class="item-historial-encabezado">
+                  <span class="item-historial-nombre">{{ f.empleado_nombre }}</span>
+                  <span class="item-historial-fecha">{{ f.fecha | date: 'dd/MM/yyyy' }}</span>
+                </div>
+                @if (f.motivo) {
+                  <div class="item-historial-observaciones">{{ f.motivo }}</div>
+                }
+                <div class="item-historial-pie">
+                  <span class="item-historial-registrado-por">
+                    Registrada por {{ f.registrado_por_nombre ?? '—' }}
+                  </span>
+                  <button
+                    type="button"
+                    class="badge-falta"
+                    [class.badge-falta-justificada]="f.justificada"
+                    (click)="alternarJustificadaFalta(f)"
+                  >
+                    {{ f.justificada ? 'Justificada' : 'Injustificada' }}
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
   </div>
+
+  <!-- VENTANA: registrar una falta nueva (2026-12-29). -->
+  @if (mostrarFormFalta()) {
+    <div class="overlay">
+      <div
+        class="panel-formulario"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Registrar falta"
+        appFocoDialogo
+        (cerrarConEscape)="cerrarFormFalta()"
+      >
+        <h2>Registrar falta</h2>
+
+        <div class="campo">
+          <label for="falta-empleado">Empleado *</label>
+          <select
+            id="falta-empleado"
+            (change)="
+              empleadoIdFaltaForm.set(
+                $any($event.target).value === '' ? null : +$any($event.target).value
+              )
+            "
+          >
+            <option value="" [selected]="!empleadoIdFaltaForm()">Selecciona uno...</option>
+            @for (empleado of empleadosActivos(); track empleado.id) {
+              <option [value]="empleado.id" [selected]="empleado.id === empleadoIdFaltaForm()">
+                {{ empleado.nombre }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="falta-fecha">Fecha *</label>
+          <input
+            id="falta-fecha"
+            type="date"
+            [value]="fechaFaltaForm()"
+            (input)="fechaFaltaForm.set($any($event.target).value)"
+          />
+        </div>
+
+        <label class="campo-casilla">
+          <input
+            type="checkbox"
+            [checked]="justificadaFaltaForm()"
+            (change)="justificadaFaltaForm.set($any($event.target).checked)"
+          />
+          Justificada (sí paga las horas programadas de ese día)
+        </label>
+
+        <div class="campo">
+          <label for="falta-motivo">Motivo (opcional)</label>
+          <input
+            id="falta-motivo"
+            type="text"
+            maxlength="255"
+            placeholder="Ej. cita médica, permiso previo..."
+            [value]="motivoFaltaForm()"
+            (input)="motivoFaltaForm.set($any($event.target).value)"
+          />
+        </div>
+
+        @if (errorFormFalta()) {
+          <p class="mensaje-error">{{ errorFormFalta() }}</p>
+        }
+        <div class="acciones-formulario">
+          <button type="button" class="boton-cancelar" (click)="cerrarFormFalta()">Cancelar</button>
+          <button
+            type="button"
+            class="boton-confirmar"
+            [disabled]="guardandoFalta()"
+            (click)="guardarFalta()"
+          >
+            {{ guardandoFalta() ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 
   <!-- VENTANA EMERGENTE: edición de empleado (ver nota "los usuarios son
        empleados" en asistencias.ts — ya no existe un alta suelta, todo

@@ -56,6 +56,27 @@ export interface FiltrosAsistencias {
   empleado_id?: number | null;
 }
 
+// Control de faltas (2026-12-29): registro EXPLÍCITO de que un empleado
+// programado no se presentó — justificada paga las horas programadas de
+// ese día en Nómina, injustificada no paga nada (ver routes/nomina.js).
+export interface Falta {
+  id: number;
+  empleado_id: number;
+  empleado_nombre: string;
+  fecha: string; // AAAA-MM-DD
+  justificada: boolean;
+  motivo: string | null;
+  registrado_por_nombre: string | null;
+  fecha_registro: string;
+}
+
+export interface NuevaFalta {
+  empleado_id: number;
+  fecha: string;
+  justificada?: boolean;
+  motivo?: string;
+}
+
 // Para la captura manual de un día que no se marcó en vivo (POST /).
 export interface CapturaManualAsistencia {
   empleado_id: number;
@@ -145,10 +166,31 @@ export class AsistenciasService {
   }
 
   // DELETE /api/asistencias/historial?desde=&hasta= — elimina registros de
-  // asistencia del rango, irreversible. Solo administrador.
+  // asistencia (y las faltas del mismo rango) del rango, irreversible. Solo
+  // administrador.
   eliminarHistorial(desde: string, hasta: string): Observable<{ eliminados: number }> {
     return this.http.delete<{ eliminados: number }>(`${this.apiUrl}/asistencias/historial`, {
       params: { desde, hasta },
     });
+  }
+
+  // GET /api/asistencias/faltas?desde=&hasta=&empleado_id=
+  listarFaltas(filtros: FiltrosAsistencias = {}): Observable<Falta[]> {
+    const params: Record<string, string> = {};
+    if (filtros.desde) params['desde'] = filtros.desde;
+    if (filtros.hasta) params['hasta'] = filtros.hasta;
+    if (filtros.empleado_id) params['empleado_id'] = String(filtros.empleado_id);
+    return this.http.get<Falta[]>(`${this.apiUrl}/asistencias/faltas`, { params });
+  }
+
+  // POST /api/asistencias/faltas — registra que un empleado no se presentó.
+  registrarFalta(datos: NuevaFalta): Observable<Falta> {
+    return this.http.post<Falta>(`${this.apiUrl}/asistencias/faltas`, datos);
+  }
+
+  // PATCH /api/asistencias/faltas/:id — corrige justificada/motivo (no se
+  // borra, se corrige, mismo criterio que el resto de este archivo).
+  corregirFalta(id: number, datos: { justificada?: boolean; motivo?: string }): Observable<Falta> {
+    return this.http.patch<Falta>(`${this.apiUrl}/asistencias/faltas/${id}`, datos);
   }
 }

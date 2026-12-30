@@ -27,6 +27,13 @@ export interface EmpleadoNomina {
   // horas_trabajadas (nunca se adivina un turno sin cerrar) — se reportan
   // aparte para corregirlos desde Asistencias antes de pagar.
   turnos_sin_cerrar: number;
+  // Faltas (2026-12-29, ver core/asistencias.ts): una justificada SÍ paga
+  // las horas programadas de ese día (ya incluidas en horas_justificadas,
+  // sumadas a horas_trabajadas dentro de total_a_pagar); una injustificada
+  // no paga nada — no necesita ningún campo aparte, ya es 0 por default.
+  horas_justificadas: number;
+  faltas_justificadas: number;
+  faltas_injustificadas: number;
   // null si pago_por_hora todavía no está capturado.
   total_a_pagar: number | null;
 }

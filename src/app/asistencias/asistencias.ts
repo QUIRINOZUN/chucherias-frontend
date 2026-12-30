@@ -45,7 +45,9 @@ import {
   CapturaManualAsistencia,
   CorreccionAsistencia,
   CorreccionHistorial,
+  Falta,
   FiltrosAsistencias,
+  NuevaFalta,
   Retardo,
 } from '../core/asistencias';
 import { AuthService } from '../core/auth';
@@ -197,7 +199,7 @@ type ModoFormularioAsistencia = 'crear' | 'editar' | null;
 // Las cuatro secciones ahora son pestañas (una visible a la vez) en vez de
 // ir todas apiladas en un solo scroll largo — mismos datos, solo cambia la
 // navegación.
-type Pestana = 'hoy' | 'empleados' | 'horarios' | 'historial';
+type Pestana = 'hoy' | 'empleados' | 'horarios' | 'historial' | 'faltas';
 
 @Component({
   selector: 'app-asistencias',
@@ -280,6 +282,7 @@ export class AsistenciasComponent implements OnInit {
     this.cargarEmpleados();
     this.cargarHoy();
     this.cargarHistorial();
+    this.cargarFaltas();
     this.cargarUsuariosDisponibles();
     this.cargarTodosLosHorarios();
     this.cargarHorasSemana();
@@ -1064,6 +1067,138 @@ export class AsistenciasComponent implements OnInit {
     this.filtroHasta.set('');
     this.filtroEmpleadoId.set(null);
     this.cargarHistorial();
+  }
+
+  // =====================================================================
+  // FALTAS (2026-12-29): registro explícito de que un empleado programado
+  // no se presentó — justificada paga las horas programadas de ese día en
+  // Nómina, injustificada no paga nada (ver core/nomina.ts).
+  // =====================================================================
+  faltas = signal<Falta[]>([]);
+  cargandoFaltas = signal(true);
+  errorFaltas = signal('');
+
+  filtroFaltasDesde = signal('');
+  filtroFaltasHasta = signal('');
+  filtroFaltasEmpleadoId = signal<number | null>(null);
+
+  hayFiltrosFaltas = computed(
+    () =>
+      !!this.filtroFaltasDesde() || !!this.filtroFaltasHasta() || !!this.filtroFaltasEmpleadoId(),
+  );
+
+  private consultaFaltas?: Subscription;
+
+  cargarFaltas(): void {
+    this.consultaFaltas?.unsubscribe();
+    this.cargandoFaltas.set(true);
+    this.errorFaltas.set('');
+
+    const filtros: FiltrosAsistencias = {
+      desde: this.filtroFaltasDesde(),
+      hasta: this.filtroFaltasHasta(),
+      empleado_id: this.filtroFaltasEmpleadoId(),
+    };
+
+    this.consultaFaltas = this.asistenciasService.listarFaltas(filtros).subscribe({
+      next: (faltas) => {
+        this.faltas.set(faltas);
+        this.cargandoFaltas.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorFaltas.set(
+          error.status === 0
+            ? 'No se pudo conectar con el servidor. Verifica tu conexión a Internet.'
+            : error.error?.error || 'No se pudieron cargar las faltas.',
+        );
+        this.cargandoFaltas.set(false);
+      },
+    });
+  }
+
+  cambiarFiltroFaltasDesde(valor: string): void {
+    this.filtroFaltasDesde.set(valor);
+    this.cargarFaltas();
+  }
+
+  cambiarFiltroFaltasHasta(valor: string): void {
+    this.filtroFaltasHasta.set(valor);
+    this.cargarFaltas();
+  }
+
+  cambiarFiltroFaltasEmpleado(valor: string): void {
+    this.filtroFaltasEmpleadoId.set(valor === '' ? null : +valor);
+    this.cargarFaltas();
+  }
+
+  limpiarFiltrosFaltas(): void {
+    this.filtroFaltasDesde.set('');
+    this.filtroFaltasHasta.set('');
+    this.filtroFaltasEmpleadoId.set(null);
+    this.cargarFaltas();
+  }
+
+  // ---- Registrar una falta nueva ----
+  mostrarFormFalta = signal(false);
+  empleadoIdFaltaForm = signal<number | null>(null);
+  fechaFaltaForm = signal('');
+  justificadaFaltaForm = signal(false);
+  motivoFaltaForm = signal('');
+  guardandoFalta = signal(false);
+  errorFormFalta = signal('');
+
+  abrirFormFalta(): void {
+    this.mostrarFormFalta.set(true);
+    this.empleadoIdFaltaForm.set(null);
+    this.fechaFaltaForm.set('');
+    this.justificadaFaltaForm.set(false);
+    this.motivoFaltaForm.set('');
+    this.errorFormFalta.set('');
+  }
+
+  cerrarFormFalta(): void {
+    this.mostrarFormFalta.set(false);
+  }
+
+  guardarFalta(): void {
+    const empleadoId = this.empleadoIdFaltaForm();
+    const fecha = this.fechaFaltaForm();
+    if (!empleadoId || !fecha) {
+      this.errorFormFalta.set('Elige el empleado y la fecha.');
+      return;
+    }
+    this.guardandoFalta.set(true);
+    this.errorFormFalta.set('');
+    const datos: NuevaFalta = {
+      empleado_id: empleadoId,
+      fecha,
+      justificada: this.justificadaFaltaForm(),
+      motivo: this.motivoFaltaForm().trim() || undefined,
+    };
+    this.asistenciasService.registrarFalta(datos).subscribe({
+      next: () => {
+        this.guardandoFalta.set(false);
+        this.mostrarFormFalta.set(false);
+        this.cargarFaltas();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.guardandoFalta.set(false);
+        this.errorFormFalta.set(error.error?.error || 'No se pudo registrar la falta.');
+      },
+    });
+  }
+
+  // Alterna justificada/injustificada directo desde la lista — no hace
+  // falta abrir ningún formulario para este cambio tan frecuente.
+  alternarJustificadaFalta(falta: Falta): void {
+    this.asistenciasService.corregirFalta(falta.id, { justificada: !falta.justificada }).subscribe({
+      next: (actualizada) => {
+        this.faltas.update((lista) => lista.map((f) => (f.id === falta.id ? actualizada : f)));
+      },
+      error: () => {
+        this.errorFaltas.set('No se pudo actualizar la falta.');
+      },
+    });
   }
 
   // RF-19 (2026-10-13): historial de correcciones de UN registro, expandible

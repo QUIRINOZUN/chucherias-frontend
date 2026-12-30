@@ -1040,6 +1040,50 @@
   color: var(--pos-text-secondary);
 }
 
+/* Faltas (2026-12-29): badge tocable que alterna justificada/injustificada
+   directo desde la lista — mismo criterio de color que el resto de la app
+   (rojo = requiere atención, verde = resuelto/sin problema). */
+.texto-ayuda-faltas {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  color: var(--pos-text-secondary);
+}
+
+.campo-casilla {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.campo-casilla input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--acento-modulo);
+  flex-shrink: 0;
+}
+
+.badge-falta {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 2px 12px;
+  border: 1px solid var(--peligro-texto);
+  border-radius: var(--radio-pastilla);
+  background: none;
+  color: var(--peligro-texto);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.badge-falta-justificada {
+  border-color: var(--exito-texto);
+  color: var(--exito-texto);
+}
+
 /* RF-19 (2026-10-13): evidencia automática de corrección. */
 .item-historial-corregido {
   font-size: 0.72rem;
