@@ -701,6 +701,17 @@
   color: var(--pos-text-secondary);
 }
 
+/* Reembolso estimado (2026-12-29): visible ANTES de confirmar, para que el
+   cajero sepa cuánto efectivo preparar. */
+.panel-cancelacion-reembolso-estimado {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--radio-md);
+  background: color-mix(in srgb, var(--peligro-texto) 12%, transparent);
+  color: var(--peligro-texto);
+  font-size: 0.85rem;
+}
+
 .checklist-cancelacion {
   list-style: none;
   margin: 0 0 10px;
@@ -925,14 +936,34 @@
   overflow: hidden;
 }
 
+/* Clicable (2026-12-29): cada día nace colapsado, tocar el encabezado
+   despliega sus tickets — mismo criterio de "Ver más" un nivel arriba. */
 .dia-rollo-encabezado {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-height: 44px;
   padding: 14px 18px;
-  background: color-mix(in srgb, var(--acento-modulo) 9%, var(--pos-bg-card));
+  border: none;
   border-bottom: 2px solid var(--acento-modulo);
+  background: color-mix(in srgb, var(--acento-modulo) 9%, var(--pos-bg-card));
+  color: var(--pos-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.icono-chevron-dia-rollo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.icono-chevron-dia-rollo-abierto {
+  transform: rotate(180deg);
 }
 
 .dia-rollo-semana {

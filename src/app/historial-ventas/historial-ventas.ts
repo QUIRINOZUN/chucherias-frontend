@@ -25,12 +25,12 @@
 //      default se seleccionan TODOS los productos activos (cancelación total,
 //      el caso más común) — se puede desmarcar alguno para cancelar solo
 //      ciertos productos de una venta con varios artículos.
-//   2. Si la comanda sigue 'preparando', aparece además un checklist de los
-//      insumos que ya se descontaron (SOLO de los productos marcados arriba):
-//      cuáles se RESCATAN (vuelven al inventario) y cuáles ya son MERMA de
-//      insumo. En 'sin_preparar' nunca se descontó nada (no aplica); en
-//      'por_entregar'/'entregado' el producto ya está armado, así que no se
-//      ofrece rescate — queda automáticamente como merma total.
+//   2. Si la comanda ya descontó inventario ('preparando', 'por_entregar' o
+//      'entregado' — ampliado 2026-12-29, antes solo 'preparando') aparece
+//      además un checklist de los insumos descontados (SOLO de los
+//      productos marcados arriba): cuáles se RESCATAN (vuelven al
+//      inventario) y cuáles ya son MERMA de insumo. En 'sin_preparar' nunca
+//      se descontó nada — no aplica.
 //   3. Se escribe el motivo y se confirma. El servidor registra la merma (a
 //      nivel producto), la restitución de insumos que corresponda, y —si
 //      aplica— un reembolso de caja por lo cancelado. La venta solo pasa a
@@ -40,7 +40,7 @@ import { Component, OnInit, computed, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../core/auth';
 import { FocoDialogoDirective } from '../core/foco-dialogo';
 import { EstadoOrden, InsumoDescontado, OrdenesService, TiempoEstadoOrden } from '../core/ordenes';
@@ -218,6 +218,29 @@ export class HistorialVentasComponent implements OnInit {
     return [...grupos.values()];
   });
 
+  // Cada día nace COLAPSADO (2026-12-29, pedido directo: "al dar click se
+  // despliegan las ventas de ese día") — mismo patrón que estaExpandida()
+  // para tickets individuales, un Set aparte porque son dos niveles
+  // distintos. El día más reciente se deja abierto de entrada para que la
+  // pantalla no se vea vacía al cargar (ver cargarVentas()).
+  diasExpandidos = signal<Set<string>>(new Set());
+
+  diaExpandido(clave: string): boolean {
+    return this.diasExpandidos().has(clave);
+  }
+
+  alternarDia(clave: string): void {
+    this.diasExpandidos.update((set) => {
+      const nuevo = new Set(set);
+      if (nuevo.has(clave)) {
+        nuevo.delete(clave);
+      } else {
+        nuevo.add(clave);
+      }
+      return nuevo;
+    });
+  }
+
   // Los filtros secundarios (fechas, estado, método, entrega) viven detrás de un
   // botón "Filtros" con la cuenta de cuántos están activos; la búsqueda y los
   // accesos rápidos de fecha siempre están a la vista.
@@ -248,10 +271,17 @@ export class HistorialVentasComponent implements OnInit {
     public themeService: ThemeService,
     private authService: AuthService,
     private router: Router,
+    private route: ActivatedRoute,
   ) {}
 
-  // Al abrir la pantalla se consulta con los filtros en blanco (todo el histórico).
+  // Al abrir la pantalla se consulta con los filtros en blanco (todo el
+  // histórico) — salvo que se llegue con ?buscar=ORD-... (2026-12-29, ver
+  // mermas.html: "Ver venta" liga una merma de producto a su folio real).
   ngOnInit(): void {
+    const buscarParam = this.route.snapshot.queryParamMap.get('buscar');
+    if (buscarParam) {
+      this.busqueda.set(buscarParam);
+    }
     this.cargarVentas();
   }
 
@@ -274,6 +304,10 @@ export class HistorialVentasComponent implements OnInit {
       .subscribe({
         next: (ventas) => {
           this.ventas.set(ventas);
+          // El día más reciente se deja abierto de entrada (ver
+          // diasExpandidos) — el resto nace colapsado.
+          const primero = this.ventasPorDia()[0];
+          this.diasExpandidos.set(primero ? new Set([primero.clave]) : new Set());
           this.cargando.set(false);
         },
         error: (error: HttpErrorResponse) => {
@@ -381,8 +415,8 @@ export class HistorialVentasComponent implements OnInit {
     this.insumosParaRescate.set([]);
   }
 
-  // Marca/desmarca un producto para cancelar. Si la comanda sigue
-  // 'preparando', el checklist de insumos se recalcula para la nueva
+  // Marca/desmarca un producto para cancelar. Si la comanda ya descontó
+  // inventario, el checklist de insumos se recalcula para la nueva
   // selección (cambiar qué se cancela cambia qué insumos entran en juego).
   alternarLinea(venta: VentaHistorial, ordenDetalleId: number): void {
     this.lineasACancelar.update((set) => {
@@ -411,11 +445,12 @@ export class HistorialVentasComponent implements OnInit {
     });
   }
 
-  // Solo si la comanda sigue 'preparando' tiene sentido preguntar qué
-  // insumos se rescatan — en cualquier otro estado no se descontó nada
-  // (sin_preparar) o ya no se puede rescatar nada (por_entregar/entregado).
+  // Solo tiene sentido preguntar qué insumos se rescatan si la comanda ya
+  // descontó inventario ('preparando', 'por_entregar' o 'entregado' —
+  // ampliado 2026-12-29) — en 'sin_preparar' nunca se descontó nada.
   private cargarInsumosParaRescate(venta: VentaHistorial): void {
-    if (venta.estado_orden !== 'preparando' || this.lineasACancelar().size === 0) {
+    const yaDescontado = ['preparando', 'por_entregar', 'entregado'].includes(venta.estado_orden);
+    if (!yaDescontado || this.lineasACancelar().size === 0) {
       this.insumosParaRescate.set([]);
       return;
     }
@@ -432,6 +467,19 @@ export class HistorialVentasComponent implements OnInit {
           this.cargandoInsumosRescate.set(false);
         },
       });
+  }
+
+  // Vista previa de cuánto se le devolvería al cliente, ANTES de confirmar
+  // (2026-12-29) — para que el cajero sepa cuánto efectivo preparar sin
+  // tener que adivinar. Es solo un ESTIMADO (precio congelado × cantidad de
+  // las líneas marcadas): no reparte el descuento de lealtad ni el cargo de
+  // envío entre líneas como sí hace el servidor en una cancelación parcial
+  // — el monto real que de verdad se descuenta de caja lo decide
+  // routes/ventas.js, nunca este cálculo.
+  estimadoReembolso(venta: VentaHistorial): number {
+    return venta.items
+      .filter((item) => this.lineasACancelar().has(item.orden_detalle_id))
+      .reduce((suma, item) => suma + Number(item.precio_unitario) * item.cantidad, 0);
   }
 
   puedeConfirmarCancelacion(): boolean {
