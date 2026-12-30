@@ -103,6 +103,54 @@
       <!-- ========================= PESTAÑA: CORTE DE HOY ========================= -->
       @if (pestanaActiva() === 'corte') {
         <div class="caja-pestana caja-pestana-corte">
+          <!-- "Saldo inicial" automático (2026-12-30): si hoy no hay ninguna
+               apertura registrada, se muestra sola esta tarjeta — nadie tiene
+               que acordarse de abrirla a mano. -->
+          @if (r.apertura === 0 && !corteGuardado()) {
+            <section class="tarjeta-resumen tarjeta-apertura-pendiente">
+              <h2>Saldo inicial del turno</h2>
+              <p class="mensaje-estado">
+                Todavía no se registra ningún saldo inicial hoy. Captura cuánto efectivo hay en caja
+                para empezar el turno.
+              </p>
+              <div class="campo-caja">
+                <label for="monto-apertura-inicial">Monto</label>
+                <input
+                  id="monto-apertura-inicial"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Ej. 500.00"
+                  [value]="montoAperturaForm()"
+                  (input)="
+                    montoAperturaForm.set(
+                      $any($event.target).value ? +$any($event.target).value : null
+                    )
+                  "
+                />
+              </div>
+              <div class="campo-caja">
+                <label for="motivo-apertura-inicial">Motivo (opcional)</label>
+                <input
+                  id="motivo-apertura-inicial"
+                  type="text"
+                  [value]="motivoAperturaForm()"
+                  (input)="motivoAperturaForm.set($any($event.target).value)"
+                />
+              </div>
+              @if (errorApertura()) {
+                <p class="mensaje-estado mensaje-error">{{ errorApertura() }}</p>
+              }
+              <button
+                type="button"
+                class="boton-guardar-corte"
+                [disabled]="!puedeRegistrarApertura()"
+                (click)="registrarAperturaInicial()"
+              >
+                {{ registrandoApertura() ? 'Guardando...' : 'Registrar saldo inicial' }}
+              </button>
+            </section>
+          }
           <!-- TARJETA "CORTE GUARDADO": aparece justo después de guardar; muestra lo que esperaba el sistema,
                lo contado y la diferencia. "Hecho" vuelve al formulario limpio. -->
           @if (corteGuardado(); as corte) {

@@ -42,7 +42,7 @@ import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { NegocioService } from '../core/negocio';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../core/auth';
 import { CajaService, MovimientoCaja, TipoMovimientoCaja } from '../core/caja';
 import { CatalogoService, Categoria, Producto, Variante } from '../core/catalogo';
@@ -54,6 +54,7 @@ import { ConfigLealtad, EscalonLealtad, LealtadService } from '../core/lealtad';
 import { ThemeService } from '../core/theme';
 import { MetodoPago, RespuestaVenta, TipoEntrega, VentasService } from '../core/ventas';
 import { ColaVentasService } from '../core/cola-ventas';
+import { VentaEspecialDetalle, VentasEspecialesService } from '../core/ventas-especiales';
 import { LINEA_DOBLE, envolver as envolverTexto, importeEnLetras } from '../core/ticket-formato';
 import { aplicarEstilosPersonalizados, obtenerEstiloCategoria } from './categoria-estilos';
 import { IngredienteRemovible, obtenerIngredientesRemovibles } from './producto-ingredientes';
@@ -231,6 +232,60 @@ export class PosComponent implements OnInit, OnDestroy {
   clienteNombreForm = signal('');
   clienteDireccionForm = signal('');
   clienteTelefonoForm = signal('');
+
+  // "Cobrar y entregar" una venta especial (2026-12-29): se llega aquí desde
+  // Ventas especiales con ?venta_especial_id=X. Mientras esta cotización
+  // esté cargada, confirmarVenta() manda ese id — el servidor la marca
+  // 'entregada' y descuenta su embalaje al registrar la venta real.
+  ventaEspecialIdActual = signal<number | null>(null);
+  cotizacionCargada = signal<VentaEspecialDetalle | null>(null);
+  errorCotizacion = signal('');
+
+  private cargarCotizacionParaCobrar(id: number): void {
+    this.ventasEspecialesService.obtener(id).subscribe({
+      next: (cotizacion) => {
+        if (cotizacion.estado === 'entregada' || cotizacion.estado === 'cancelada') {
+          this.errorCotizacion.set('Esta cotización ya fue entregada o cancelada.');
+          return;
+        }
+        this.ventaEspecialIdActual.set(id);
+        this.cotizacionCargada.set(cotizacion);
+        this.carrito.set(
+          cotizacion.items.map((item) => ({
+            id: this.generarIdItem(),
+            varianteId: item.variante_id,
+            productoNombre: item.producto_nombre,
+            varianteNombre: item.variante_nombre,
+            precio: item.precio_unitario,
+            cantidad: item.cantidad,
+            ingredientesQuitados: [],
+            eleccionesSeleccionadas: [],
+            notasLibres: item.notas || '',
+          })),
+        );
+        // Si la cotización ya traía dirección, lo más probable es que sea
+        // una entrega — se precarga, pero el cajero la puede cambiar si no.
+        if (cotizacion.cliente_direccion) {
+          this.seleccionarTipoEntrega('domicilio');
+          this.clienteNombreForm.set(cotizacion.cliente_nombre);
+          this.clienteDireccionForm.set(cotizacion.cliente_direccion);
+          this.clienteTelefonoForm.set(cotizacion.cliente_telefono || '');
+        }
+      },
+      error: () => this.errorCotizacion.set('No se pudo cargar la cotización.'),
+    });
+  }
+
+  // Quita la cotización cargada y deja el POS en blanco, por si se abrió por
+  // error o el cajero prefiere empezar de cero.
+  cancelarCotizacionCargada(): void {
+    this.ventaEspecialIdActual.set(null);
+    this.cotizacionCargada.set(null);
+    this.errorCotizacion.set('');
+    this.carrito.set([]);
+    this.seleccionarTipoEntrega('presencial');
+    this.router.navigate(['/pos']);
+  }
   // Repartidor asignado (2026-10-16, opcional — también se puede asignar
   // después desde Comandas). La lista se carga una vez al entrar al POS;
   // vacía = no hay repartidores activos capturados todavía.
@@ -669,12 +724,23 @@ export class PosComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     public themeService: ThemeService,
     private router: Router,
+    private route: ActivatedRoute,
+    private ventasEspecialesService: VentasEspecialesService,
   ) {}
 
   // Al abrir la pantalla se cargan categorías y productos del servidor, y
   // arranca el sondeo de retiros de efectivo sin confirmar.
   ngOnInit(): void {
     this.negocioService.cargar();
+
+    // "Cobrar y entregar" (2026-12-29): llega por la URL desde Ventas
+    // especiales. Se lee una sola vez al entrar — si el cajero recarga la
+    // página a medias, mejor que vuelva a decidir desde la agenda.
+    const ventaEspecialIdParam = this.route.snapshot.queryParamMap.get('venta_especial_id');
+    if (ventaEspecialIdParam && /^\d+$/.test(ventaEspecialIdParam)) {
+      this.cargarCotizacionParaCobrar(Number(ventaEspecialIdParam));
+    }
+
     this.catalogoService.obtenerCategorias().subscribe({
       next: (categorias) => {
         this.categorias.set(categorias);
@@ -750,6 +816,23 @@ export class PosComponent implements OnInit, OnDestroy {
     });
     this.lealtadService.listarEscalones().subscribe({
       next: (escalones) => this.escalonesLealtad.set(escalones),
+      error: () => {},
+    });
+
+    // "Saldo inicial" como ventana automática al iniciar turno (2026-12-29):
+    // si hoy todavía no se registró ninguna apertura, se abre sola la
+    // misma ventana de "Saldo inicial" — así no depende de que alguien se
+    // acuerde de tocar el botón. Solo UNA vez por carga de esta pantalla
+    // (ngOnInit no se repite); si se cierra sin guardar, el botón normal de
+    // la barra de caja se queda disponible para abrirla a mano después.
+    // Falla en silencio: sin esto, el flujo normal (botón manual) sigue
+    // funcionando igual.
+    this.cajaService.obtenerResumen().subscribe({
+      next: (resumen) => {
+        if (resumen.apertura === 0) {
+          this.abrirMovimientoCaja('apertura');
+        }
+      },
       error: () => {},
     });
   }
@@ -874,12 +957,24 @@ export class PosComponent implements OnInit, OnDestroy {
 
   // Agrega UNA unidad de una variante al carrito (al tocar una variante en
   // la ventana de detalle del producto).
-  agregarAlCarrito(producto: Producto, variante: Variante): void {
+  //
+  // forzar (2026-12-29): "Vender de todos modos" — el bloqueo normal de
+  // "Agotado" se queda (evita errores accidentales), pero el cajero/
+  // encargado puede forzar la venta cuando sabe que SÍ hay producto físico
+  // aunque el sistema no lo refleje todavía. El servidor nunca ha
+  // bloqueado esto (routes/ventas.js no valida insumos_suficientes — solo
+  // es una conveniencia del frontend); descontar el insumo lo deja en
+  // existencia negativa, que ya es un estado soportado en todo el sistema
+  // (Inventario/Reportes), y se corrige solo en cuanto se registre la
+  // próxima entrada — es, en los hechos, vender "a crédito" contra el
+  // inventario.
+  agregarAlCarrito(producto: Producto, variante: Variante, forzar = false): void {
     // Segunda barrera (2026-10-22): el botón de esta variante ya debería
     // estar deshabilitado en la plantilla si no hay insumos suficientes —
     // esto solo evita que algo la agregue de todos modos (ej. un clic en
-    // vuelo justo cuando el stock cambió).
-    if (!variante.insumos_suficientes) {
+    // vuelo justo cuando el stock cambió), salvo que se haya forzado
+    // explícitamente con "Vender de todos modos".
+    if (!variante.insumos_suficientes && !forzar) {
       return;
     }
     this.carrito.update((items) => {
@@ -945,12 +1040,12 @@ export class PosComponent implements OnInit, OnDestroy {
   // real (el servidor lo cobra exactamente igual que cualquier otra
   // variante); tocar el mismo ingrediente otra vez solo sube su cantidad
   // (mismo comportamiento de "apilar" que ya tiene agregarAlCarrito).
-  agregarIngredienteExtraPizza(variante: Variante): void {
+  agregarIngredienteExtraPizza(variante: Variante, forzar = false): void {
     const producto = this.productoIngredienteExtraPizza();
     if (!producto) {
       return;
     }
-    this.agregarAlCarrito(producto, variante);
+    this.agregarAlCarrito(producto, variante, forzar);
   }
 
   // La personalización (Quitar / notas) solo se ofrece en líneas de una
@@ -1531,6 +1626,7 @@ export class PosComponent implements OnInit, OnDestroy {
       ...(clienteLealtad ? { cliente_id: clienteLealtad.id } : {}),
       ...(programadaIso ? { programada_para: programadaIso } : {}),
       ...(propinaMonto > 0 ? { propina: propinaMonto } : {}),
+      ...(this.ventaEspecialIdActual() ? { venta_especial_id: this.ventaEspecialIdActual()! } : {}),
       clave: this.claveVenta || (this.claveVenta = this.nuevaClave()),
       items: itemsCarrito.map((item) => ({
         variante_id: item.varianteId,
@@ -1555,6 +1651,14 @@ export class PosComponent implements OnInit, OnDestroy {
       next: (respuesta) => {
         this.procesandoVenta.set(false);
         this.claveVenta = '';
+        // Ya se cobró (si venía de una cotización) — se limpia para que
+        // "Nueva venta" no vuelva a mandar el mismo venta_especial_id, y se
+        // quita de la URL para que recargar la página no la repita.
+        if (this.ventaEspecialIdActual()) {
+          this.ventaEspecialIdActual.set(null);
+          this.cotizacionCargada.set(null);
+          this.router.navigate(['/pos'], { replaceUrl: true });
+        }
         // El total/descuento REALES son los que decidió el servidor (puede
         // diferir de la vista previa si, por ejemplo, este cliente ya tenía
         // una visita contada hoy por otra compra) — el comprobante siempre

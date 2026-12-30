@@ -208,6 +208,12 @@
                   class="chip-estado-form"
                   [class.chip-estado-form-activa]="estado.valor === estadoForm()"
                   [attr.data-estado]="estado.valor"
+                  [disabled]="estado.valor === 'entregada'"
+                  [attr.title]="
+                    estado.valor === 'entregada'
+                      ? 'Se pone sola al usar Cobrar y entregar — no se elige a mano'
+                      : null
+                  "
                   (click)="estadoForm.set(estado.valor)"
                 >
                   {{ estado.etiqueta }}
@@ -489,6 +495,21 @@
 
       @if (errorGuardar()) {
         <p class="mensaje-estado mensaje-error">{{ errorGuardar() }}</p>
+      }
+
+      <!-- "Cobrar y entregar" (2026-12-29): el evento se concreta aquí — pasa al
+           Cobro normal del POS con estos mismos productos ya cargados; al pagar, se
+           registra una venta real (descuenta inventario, pasa por Comandas si algún
+           producto requiere cocina) y esta cotización queda "Entregada" sola. Solo
+           mientras siga pendiente (cotizada/confirmada) — ya entregada o cancelada
+           no tiene caso volver a cobrarla. -->
+      @if (
+        ventaEditando() &&
+        (ventaEditando()!.estado === 'cotizada' || ventaEditando()!.estado === 'confirmada')
+      ) {
+        <button type="button" class="boton-cobrar-y-entregar-ve" (click)="cobrarYEntregar()">
+          Cobrar y entregar
+        </button>
       }
 
       <div class="acciones-cotizacion">

@@ -14,10 +14,20 @@
 //               que ya usa pos.ts) + la lista de lo ya cotizado con su
 //               total.
 //
-// IMPORTANTE: esto NO es una venta real — es una cotización con fecha
-// agendada. El precio de cada producto SIEMPRE lo resuelve el servidor
+// IMPORTANTE: mientras está en 'cotizada'/'confirmada', esto NO es una venta
+// real — es solo una cotización con fecha agendada, sin tocar caja ni
+// inventario. El precio de cada producto SIEMPRE lo resuelve el servidor
 // (routes/ventasEspeciales.js); aquí solo se muestra el precio ya resuelto
 // que trae el catálogo, para que el total se vea correcto antes de guardar.
+//
+// "COBRAR Y ENTREGAR" (2026-12-29): cuando el evento se concreta, el botón
+// del mismo nombre manda al POS con esta cotización (?venta_especial_id=X) —
+// ahí se carga el carrito con los mismos productos y, al cobrar, routes/
+// ventas.js registra una venta REAL ligada a esta cotización (descuenta
+// inventario, pasa por Comandas si algún producto requiere cocina) y la
+// marca 'entregada' sola. Por eso el estado 'entregada' ya NO se elige a
+// mano desde las pastillas de arriba — solo lo pone el servidor cuando de
+// verdad hubo un cobro.
 // =============================================================================
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -421,6 +431,17 @@ export class VentasEspecialesComponent implements OnInit {
   volverALista(): void {
     this.vista.set('lista');
     this.cargarLista();
+  }
+
+  // "Cobrar y entregar" (2026-12-29): manda al POS con esta cotización —
+  // ahí se carga el carrito con estos mismos productos y, al cobrar, se
+  // registra la venta real y esta cotización queda "Entregada" sola (ver
+  // pos.ts). No guarda nada aquí: si el cajero cancela desde el POS sin
+  // cobrar, la cotización se queda exactamente como estaba.
+  cobrarYEntregar(): void {
+    const venta = this.ventaEditando();
+    if (!venta) return;
+    this.router.navigate(['/pos'], { queryParams: { venta_especial_id: venta.id } });
   }
 
   private cargarCatalogoSiHaceFalta(): void {

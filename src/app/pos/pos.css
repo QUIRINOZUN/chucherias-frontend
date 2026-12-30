@@ -223,6 +223,40 @@
   background: var(--pos-border);
 }
 
+/* "Cobrar y entregar" (2026-12-29): aviso de que el carrito vino de una
+   cotización de Ventas especiales, con su propio color de identidad
+   (--mod-ventas-especiales) para distinguirse de cualquier otro aviso. */
+.aviso-cotizacion-cargada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 10px 16px;
+  border-radius: var(--radio-md);
+  background: color-mix(
+    in srgb,
+    var(--mod-ventas-especiales, var(--action-primary)) 12%,
+    var(--pos-bg-card)
+  );
+  border-left: 4px solid var(--mod-ventas-especiales, var(--action-primary));
+  font-size: 0.85rem;
+}
+
+.boton-cancelar-cotizacion {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--peligro-texto);
+  border-radius: var(--radio-pastilla);
+  background: none;
+  color: var(--peligro-texto);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
 /* Cuerpo: en móvil una columna con espacio inferior para el botón flotante; en ≥860 px, dos columnas (ver abajo). */
 .pos-cuerpo {
   flex: 1;
@@ -679,6 +713,31 @@
   color: var(--pos-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+/* "Vender de todos modos" (2026-12-29): el bloqueo de "Agotado" se queda
+   (evita errores accidentales), pero deja una salida explícita cuando el
+   cajero/encargado sabe que SÍ hay producto físico aunque el sistema no
+   lo refleje — nunca se quita el botón normal, solo se agrega este aparte,
+   discreto a propósito (no es el camino normal de vender). */
+.variante-con-forzar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.boton-vender-de-todos-modos {
+  align-self: flex-end;
+  min-height: 32px;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: var(--peligro-texto);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 /* ===================== Catálogo por secciones de categoría (2026-10-27) =====================

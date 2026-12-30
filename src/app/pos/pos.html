@@ -99,6 +99,25 @@
     </button>
   </div>
 
+  <!-- "Cobrar y entregar" (2026-12-29): esta venta viene de una cotización
+       de Ventas especiales — se avisa de dónde salió el carrito y se deja
+       cancelar por si se abrió por error. -->
+  @if (cotizacionCargada(); as cotizacion) {
+    <div class="aviso-cotizacion-cargada">
+      <span>
+        Cobrando la cotización de <strong>{{ cotizacion.cliente_nombre }}</strong> ({{
+          cotizacion.fecha_evento | date: 'dd/MM/yyyy'
+        }})
+      </span>
+      <button type="button" class="boton-cancelar-cotizacion" (click)="cancelarCotizacionCargada()">
+        Cancelar
+      </button>
+    </div>
+  }
+  @if (errorCotizacion()) {
+    <p class="mensaje-estado mensaje-error">{{ errorCotizacion() }}</p>
+  }
+
   <!-- CUERPO: catálogo a la izquierda y carrito a la derecha (en móvil el carrito es un panel aparte). -->
   <div class="pos-cuerpo">
     <!-- MENÚ: muestra "Cargando", un error de conexión, o el catálogo completo. -->
@@ -420,6 +439,16 @@
                                 {{ variante.nombre }} — Agotado
                               }
                             </button>
+                            @if (!variante.insumos_suficientes) {
+                              <button
+                                type="button"
+                                class="boton-vender-de-todos-modos"
+                                [attr.aria-label]="'Vender ' + variante.nombre + ' de todos modos'"
+                                (click)="agregarIngredienteExtraPizza(variante, true)"
+                              >
+                                Vender de todos modos
+                              </button>
+                            }
                           }
                         </div>
                       </div>
@@ -639,22 +668,34 @@
 
           <div class="variantes">
             @for (variante of producto.variantes; track variante.id) {
-              <button
-                type="button"
-                class="boton-variante"
-                [class.boton-variante-agotada]="!variante.insumos_suficientes"
-                [disabled]="!variante.insumos_suficientes"
-                (click)="agregarAlCarrito(producto, variante)"
-              >
-                <span>{{ variante.nombre }}</span>
-                @if (variante.insumos_suficientes) {
-                  <span class="precio-variante">
-                    {{ variante.precio | currency: 'MXN' }}
-                  </span>
-                } @else {
-                  <span class="etiqueta-agotado">Agotado</span>
+              <div class="variante-con-forzar">
+                <button
+                  type="button"
+                  class="boton-variante"
+                  [class.boton-variante-agotada]="!variante.insumos_suficientes"
+                  [disabled]="!variante.insumos_suficientes"
+                  (click)="agregarAlCarrito(producto, variante)"
+                >
+                  <span>{{ variante.nombre }}</span>
+                  @if (variante.insumos_suficientes) {
+                    <span class="precio-variante">
+                      {{ variante.precio | currency: 'MXN' }}
+                    </span>
+                  } @else {
+                    <span class="etiqueta-agotado">Agotado</span>
+                  }
+                </button>
+                @if (!variante.insumos_suficientes) {
+                  <button
+                    type="button"
+                    class="boton-vender-de-todos-modos"
+                    [attr.aria-label]="'Vender ' + variante.nombre + ' de todos modos'"
+                    (click)="agregarAlCarrito(producto, variante, true)"
+                  >
+                    Vender de todos modos
+                  </button>
                 }
-              </button>
+              </div>
             }
           </div>
         </div>
@@ -1119,14 +1160,26 @@
                   @if (repartidores().length > 0) {
                     <div class="campo-cliente-domicilio">
                       <label for="repartidor-venta">Repartidor (opcional)</label>
+                      <!-- Sin [value] en el <select> (2026-12-29, mismo bug ya
+                           corregido en otros 7 formularios el 2026-10-17): fijarlo
+                           ahí puede aplicarse antes de que existan sus <option>, y
+                           el navegador cae al PRIMER repartidor de la lista
+                           visualmente (aunque la señal interna se quede en null) —
+                           [selected] por <option> no tiene esa carrera. -->
                       <select
                         id="repartidor-venta"
-                        [value]="repartidorSeleccionadoId() ?? ''"
                         (change)="seleccionarRepartidor($any($event.target).value)"
                       >
-                        <option value="">Sin asignar todavía</option>
+                        <option value="" [selected]="!repartidorSeleccionadoId()">
+                          Sin asignar todavía
+                        </option>
                         @for (repartidor of repartidores(); track repartidor.id) {
-                          <option [value]="repartidor.id">{{ repartidor.nombre }}</option>
+                          <option
+                            [value]="repartidor.id"
+                            [selected]="repartidor.id === repartidorSeleccionadoId()"
+                          >
+                            {{ repartidor.nombre }}
+                          </option>
                         }
                       </select>
                     </div>

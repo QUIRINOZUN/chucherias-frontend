@@ -74,6 +74,50 @@ export class CajaComponent implements OnInit {
   cargandoListadoRetiros = signal(false);
   errorListadoRetiros = signal('');
 
+  // ---- "Saldo inicial" como aviso automático (2026-12-30) ------------------
+  // Mismo criterio ya elegido para el POS (ver pos.ts, ngOnInit): si hoy
+  // todavía no hay ninguna apertura registrada, se muestra sola una tarjeta
+  // para capturarla — en vez de un diálogo/overlay, porque Caja nunca tuvo
+  // su propia ventana de "Saldo inicial" (esa acción vivía solo en la barra
+  // de caja del POS); aquí es una tarjeta inline dentro de "Corte de hoy",
+  // justo arriba del resumen, con el mismo registrarMovimiento('apertura')
+  // que ya usa el POS. Administrador, encargado y cajero pueden registrarla
+  // (mismos roles que ya hacen el corte, ROLES_QUE_HACEN_CORTE).
+  montoAperturaForm = signal<number | null>(null);
+  motivoAperturaForm = signal('');
+  registrandoApertura = signal(false);
+  errorApertura = signal('');
+
+  puedeRegistrarApertura(): boolean {
+    const monto = this.montoAperturaForm();
+    return monto != null && monto > 0 && !this.registrandoApertura();
+  }
+
+  registrarAperturaInicial(): void {
+    if (!this.puedeRegistrarApertura()) {
+      return;
+    }
+    this.registrandoApertura.set(true);
+    this.errorApertura.set('');
+    this.cajaService
+      .registrarMovimiento('apertura', this.montoAperturaForm()!, this.motivoAperturaForm().trim())
+      .subscribe({
+        next: () => {
+          this.registrandoApertura.set(false);
+          this.montoAperturaForm.set(null);
+          this.motivoAperturaForm.set('');
+          this.cargarResumen();
+          if (this.esAdministradorOEncargado()) {
+            this.cargarMovimientosHoy();
+          }
+        },
+        error: (error: HttpErrorResponse) => {
+          this.registrandoApertura.set(false);
+          this.errorApertura.set(error.error?.error || 'No se pudo registrar el saldo inicial.');
+        },
+      });
+  }
+
   // ---- Bloque 2: retiro de efectivo (solo administrador) -------------------
   montoRetiro = signal<number | null>(null);
   motivoRetiro = signal('');

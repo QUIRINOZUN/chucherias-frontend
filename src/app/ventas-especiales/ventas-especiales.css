@@ -466,6 +466,14 @@
   background: var(--action-danger);
 }
 
+/* "Entregada" (2026-12-29) ya no se elige a mano — solo la pone el servidor
+   al usar "Cobrar y entregar". Deshabilitada SIEMPRE, con o sin color
+   (según si ya es el estado real o no), para que se vea que no es un botón. */
+.chip-estado-form:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .rejilla-campos-evento {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -751,6 +759,24 @@
 }
 
 /* ===================== Acciones finales ===================== */
+/* "Cobrar y entregar" (2026-12-29): el momento en que la cotización se
+   concreta de verdad — verde de éxito (no el color del módulo, que ya
+   significa "esto es una cotización"), full-width y por encima de
+   Cancelar/Guardar para que sea la acción más visible cuando aplica. */
+.boton-cobrar-y-entregar-ve {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin-bottom: 10px;
+  border: none;
+  border-radius: var(--radio-md);
+  background: var(--action-success);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .acciones-cotizacion {
   display: flex;
   gap: 10px;

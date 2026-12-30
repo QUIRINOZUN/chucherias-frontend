@@ -172,6 +172,15 @@
   padding: 16px;
 }
 
+/* "Saldo inicial" automático (2026-12-30): resalta un poco más que el
+   resto de tarjetas — es lo primero que hay que resolver al abrir Caja
+   si todavía no hay apertura registrada hoy. */
+.tarjeta-apertura-pendiente {
+  border: 1.5px dashed var(--acento-modulo) !important;
+  background: color-mix(in srgb, var(--acento-modulo) 6%, var(--pos-bg-card)) !important;
+  margin-bottom: 16px;
+}
+
 .tarjeta-resumen h2,
 .tarjeta-contar h2,
 .tarjeta-corte-guardado h2,
@@ -392,6 +401,57 @@
   height: 100%;
   object-fit: contain;
   border-radius: inherit;
+}
+
+/* Control "−" de cada billete/moneda contado (2026-12-29, bug real
+   corregido): el HTML se copió de pos.css (mismo patrón exacto del
+   cobro del POS) pero nunca se le copió este CSS — como los estilos de
+   Angular son por componente, el botón se veía sin estilo (sin círculo,
+   sin tamaño, sin ícono) en vez del control redondo de 44px que sí se
+   ve en el POS. */
+.opcion-contador-controles {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.opcion-contador-controles button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--pos-bg-card);
+  color: var(--pos-text-primary);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.opcion-contador-controles button .icono {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .opcion-contador-controles button:hover {
+    background: var(--acento-suave);
+  }
+}
+
+.opcion-contador-controles button:active {
+  transform: scale(0.9);
+}
+
+.opcion-contador-cantidad {
+  min-width: 18px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--pos-text-primary);
 }
 
 .boton-limpiar-conteo {

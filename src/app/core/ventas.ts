@@ -51,6 +51,10 @@ export interface NuevaVenta {
   propina?: number;
   // Clave única de esta venta (2026-11-16): permite reintentarla sin duplicarla.
   clave?: string;
+  // "Cobrar y entregar" una cotización (2026-12-29, ver core/ventas-especiales.ts):
+  // esta venta nace ligada a esa venta especial — el servidor la marca
+  // 'entregada' y descuenta su embalaje al registrar la venta.
+  venta_especial_id?: number;
 }
 
 // Lo que responde el servidor tras registrar la venta (se usa para el
