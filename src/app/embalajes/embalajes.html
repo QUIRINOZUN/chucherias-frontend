@@ -214,7 +214,7 @@
             />
           </div>
           <div class="campo">
-            <label for="emb-min">Mínimo (avisa al llegar a esta cantidad)</label>
+            <label for="emb-min">Mínimo</label>
             <input
               id="emb-min"
               type="number"
@@ -224,6 +224,7 @@
               [value]="minimoForm()"
               (input)="minimoForm.set($any($event.target).value)"
             />
+            <span class="ayuda-campo">Avisa al llegar a esta cantidad.</span>
           </div>
         </div>
 
