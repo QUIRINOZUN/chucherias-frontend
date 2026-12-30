@@ -179,15 +179,13 @@
           </p>
         }
         @if (exitoClave()) {
-          <p class="clave-exito">
-            Listo, tu contraseña se cambió. Úsala la próxima vez que inicies sesión.
-          </p>
+          <p class="clave-exito">Listo, tu contraseña se cambió.</p>
           <button type="button" class="boton-clave-principal" (click)="cerrarCambioClave()">
             Cerrar
           </button>
         } @else {
           <label>
-            Contraseña actual
+            Actual
             <input
               type="password"
               autocomplete="current-password"
@@ -196,7 +194,7 @@
             />
           </label>
           <label>
-            Contraseña nueva
+            Nueva
             <input
               type="password"
               autocomplete="new-password"
@@ -205,7 +203,7 @@
             />
           </label>
           <label>
-            Repite la contraseña nueva
+            Repetir nueva
             <input
               type="password"
               autocomplete="new-password"
@@ -213,7 +211,7 @@
               (input)="claveRepetida.set($any($event.target).value)"
             />
           </label>
-          <p class="clave-ayuda">Mínimo 8 caracteres, con al menos una letra y un número.</p>
+          <p class="clave-ayuda">Mínimo 8 caracteres, con letra y número.</p>
           @if (errorClave()) {
             <p class="clave-error" role="alert">{{ errorClave() }}</p>
           }
@@ -250,6 +248,10 @@
         <h2>Verificación en dos pasos</h2>
         @if (authService.totpActivo()) {
           <p class="clave-exito">Está activada: al iniciar sesión se pedirá un código de tu app.</p>
+          <p class="clave-ayuda">
+            Para desactivarla, confirma con tu contraseña y el código que tu app muestra en este
+            momento.
+          </p>
           <label>
             Tu contraseña
             <input
@@ -288,9 +290,9 @@
           </div>
         } @else if (!secreto2fa()) {
           <p class="clave-ayuda">
-            Agrega una capa extra: además de tu contraseña se pedirá un código de 6 dígitos que
-            cambia cada 30 segundos. Necesitas una app como Google Authenticator o Microsoft
-            Authenticator en tu teléfono.
+            Agrega una capa extra: además de tu contraseña, al iniciar sesión se pedirá un código de
+            6 dígitos que cambia cada 30 segundos. Necesitas una app gratuita como Google
+            Authenticator o Microsoft Authenticator en tu teléfono — se instala una sola vez.
           </p>
           @if (error2fa()) {
             <p class="clave-error" role="alert">{{ error2fa() }}</p>
@@ -310,11 +312,13 @@
           </div>
         } @else {
           <p class="clave-ayuda">
-            1) Escanea este código con tu app. 2) Escribe el código de 6 dígitos que te muestra.
+            1) Abre tu app autenticadora y escanea el código de abajo. 2) Escribe aquí el código de
+            6 dígitos que te muestra la app.
           </p>
           <img class="qr-2fa" [src]="qr2fa()" alt="Código QR para tu app autenticadora" />
           <p class="clave-ayuda">
-            ¿No puedes escanear? Escribe esta clave en la app: <strong>{{ secreto2fa() }}</strong>
+            ¿No puedes escanear? En la app, agrega esta clave a mano:
+            <strong>{{ secreto2fa() }}</strong>
           </p>
           <label>
             Código de 6 dígitos
