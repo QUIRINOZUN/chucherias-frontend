@@ -44,6 +44,32 @@
       </div>
     </section>
 
+    <!-- VISTA: Lista (de siempre) o Calendario (2026-12-29) — qué días
+         tuvieron merma, de un vistazo, sin hacer otra consulta al
+         servidor: se arma con los mismos datos ya filtrados arriba. -->
+    <nav class="tabs-vista-mermas" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="tab-vista-mermas"
+        [class.tab-vista-mermas-activa]="vista() === 'lista'"
+        [attr.aria-selected]="vista() === 'lista'"
+        (click)="cambiarVista('lista')"
+      >
+        Lista
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-vista-mermas"
+        [class.tab-vista-mermas-activa]="vista() === 'calendario'"
+        [attr.aria-selected]="vista() === 'calendario'"
+        (click)="cambiarVista('calendario')"
+      >
+        Calendario
+      </button>
+    </nav>
+
     <!-- FILTROS: rango de fechas y tipo. Cada cambio vuelve a consultar de inmediato. -->
     <section class="tarjeta-filtros-mermas" [class.filtros-colapsados]="!filtrosAbiertos()">
       <button
@@ -106,65 +132,181 @@
       <p class="mensaje-estado mensaje-error">{{ error() }}</p>
     } @else if (cargando()) {
       <p class="mensaje-estado">Consultando mermas...</p>
-    } @else if (mermas().length === 0) {
-      <p class="mensaje-estado">No hay mermas con esos filtros.</p>
-    } @else {
-      <ul class="lista-mermas">
-        @for (m of mermas(); track m.id) {
-          <li class="item-merma">
-            <div class="item-merma-encabezado">
-              <span class="item-merma-nombre">{{ m.nombre }}</span>
-              <span class="item-merma-badge" [class.badge-insumo]="m.tipo === 'insumo'">
-                {{ m.tipo === 'producto' ? 'Producto' : 'Insumo' }}
-              </span>
-            </div>
-            <div class="item-merma-resumen">
-              <span class="item-merma-cantidad"
-                >{{ m.cantidad }} {{ m.unidad_medida ?? 'pza' }}</span
-              >
-              @if (m.valor_total != null) {
-                <span class="item-merma-valor"
-                  >{{ m.valor_total | currency: 'MXN' }} perdidos{{
-                    m.valor_estimado ? ' (estimado)' : ''
-                  }}</span
+    } @else if (vista() === 'lista') {
+      @if (mermas().length === 0) {
+        <p class="mensaje-estado">No hay mermas con esos filtros.</p>
+      } @else {
+        <ul class="lista-mermas">
+          @for (m of mermas(); track m.id) {
+            <li class="item-merma">
+              <div class="item-merma-encabezado">
+                <span class="item-merma-nombre">{{ m.nombre }}</span>
+                <span class="item-merma-badge" [class.badge-insumo]="m.tipo === 'insumo'">
+                  {{ m.tipo === 'producto' ? 'Producto' : 'Insumo' }}
+                </span>
+              </div>
+              <div class="item-merma-resumen">
+                <span class="item-merma-cantidad"
+                  >{{ m.cantidad }} {{ m.unidad_medida ?? 'pza' }}</span
                 >
-              }
-            </div>
-
-            @if (estaExpandida(m.id)) {
-              <div class="item-merma-detalle">
-                {{ m.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ m.responsable }}
-                @if (m.numero_orden) {
-                  · {{ m.numero_orden }}
+                @if (m.valor_total != null) {
+                  <span class="item-merma-valor"
+                    >{{ m.valor_total | currency: 'MXN' }} perdidos{{
+                      m.valor_estimado ? ' (estimado)' : ''
+                    }}</span
+                  >
                 }
               </div>
-              @if (m.estado_orden_previo) {
-                <div class="item-merma-estado-previo">
-                  La orden estaba en "{{ m.estado_orden_previo }}" al cancelarse
-                </div>
-              }
-              @if (m.motivo) {
-                <div class="item-merma-motivo">{{ m.motivo }}</div>
-              }
-              @if (m.valor_estimado) {
-                <div class="item-merma-valor-estimado">
-                  Valor estimado con el costo de insumo capturado HOY — no es el costo que tenía el
-                  día de esta merma (eso nunca se guarda).
-                </div>
-              }
-            }
 
-            <button
-              type="button"
-              class="boton-ver-mas-merma"
-              [attr.aria-expanded]="estaExpandida(m.id)"
-              (click)="alternarExpansion(m.id)"
-            >
-              {{ estaExpandida(m.id) ? 'Ver menos' : 'Ver más...' }}
-            </button>
-          </li>
+              @if (estaExpandida(m.id)) {
+                <div class="item-merma-detalle">
+                  {{ m.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ m.responsable }}
+                  @if (m.numero_orden) {
+                    ·
+                    <a [routerLink]="['/ventas']" [queryParams]="{ buscar: m.numero_orden }"
+                      >Ver venta {{ m.numero_orden }}</a
+                    >
+                  }
+                </div>
+                @if (m.estado_orden_previo) {
+                  <div class="item-merma-estado-previo">
+                    La orden estaba en "{{ m.estado_orden_previo }}" al cancelarse
+                  </div>
+                }
+                @if (m.motivo) {
+                  <div class="item-merma-motivo">{{ m.motivo }}</div>
+                }
+                @if (m.valor_estimado) {
+                  <div class="item-merma-valor-estimado">
+                    Valor estimado con el costo de insumo capturado HOY — no es el costo que tenía
+                    el día de esta merma (eso nunca se guarda).
+                  </div>
+                }
+              }
+
+              <button
+                type="button"
+                class="boton-ver-mas-merma"
+                [attr.aria-expanded]="estaExpandida(m.id)"
+                (click)="alternarExpansion(m.id)"
+              >
+                {{ estaExpandida(m.id) ? 'Ver menos' : 'Ver más...' }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    } @else {
+      <!-- CALENDARIO (2026-12-29): un punto en cada día con merma; tocarlo
+           filtra la lista de abajo a solo ese día. -->
+      <section class="calendario-mermas">
+        <header class="calendario-mermas-encabezado">
+          <button
+            type="button"
+            class="boton-nav-mes-mermas"
+            aria-label="Mes anterior"
+            (click)="mesAnterior()"
+          >
+            ‹
+          </button>
+          <span class="calendario-mermas-titulo">{{ tituloMesVisible() }}</span>
+          <button
+            type="button"
+            class="boton-nav-mes-mermas"
+            aria-label="Mes siguiente"
+            (click)="mesSiguiente()"
+          >
+            ›
+          </button>
+        </header>
+
+        <div class="calendario-mermas-grid">
+          @for (dia of ['D', 'L', 'M', 'M', 'J', 'V', 'S']; track $index) {
+            <span class="calendario-mermas-dia-semana">{{ dia }}</span>
+          }
+          @for (semana of semanasCalendario(); track $index) {
+            @for (celda of semana; track celda.fecha) {
+              <button
+                type="button"
+                class="celda-calendario-mermas"
+                [class.celda-fuera-de-mes]="!celda.delMesVisible"
+                [class.celda-con-merma]="mermasPorDia().has(celda.fecha)"
+                [class.celda-seleccionada]="diaSeleccionado() === celda.fecha"
+                [disabled]="!mermasPorDia().has(celda.fecha)"
+                (click)="seleccionarDia(celda)"
+              >
+                {{ celda.dia }}
+                @if (mermasPorDia().has(celda.fecha)) {
+                  <span class="punto-merma-calendario" aria-hidden="true"></span>
+                }
+              </button>
+            }
+          }
+        </div>
+
+        @if (diaSeleccionado(); as dia) {
+          <h3 class="subtitulo-dia-calendario-mermas">{{ dia | date: 'dd/MM/yyyy' }}</h3>
+          <ul class="lista-mermas">
+            @for (m of mermasDelDiaSeleccionado(); track m.id) {
+              <li class="item-merma">
+                <div class="item-merma-encabezado">
+                  <span class="item-merma-nombre">{{ m.nombre }}</span>
+                  <span class="item-merma-badge" [class.badge-insumo]="m.tipo === 'insumo'">
+                    {{ m.tipo === 'producto' ? 'Producto' : 'Insumo' }}
+                  </span>
+                </div>
+                <div class="item-merma-resumen">
+                  <span class="item-merma-cantidad"
+                    >{{ m.cantidad }} {{ m.unidad_medida ?? 'pza' }}</span
+                  >
+                  @if (m.valor_total != null) {
+                    <span class="item-merma-valor"
+                      >{{ m.valor_total | currency: 'MXN' }} perdidos{{
+                        m.valor_estimado ? ' (estimado)' : ''
+                      }}</span
+                    >
+                  }
+                </div>
+
+                @if (estaExpandida(m.id)) {
+                  <div class="item-merma-detalle">
+                    {{ m.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ m.responsable }}
+                    @if (m.numero_orden) {
+                      ·
+                      <a [routerLink]="['/ventas']" [queryParams]="{ buscar: m.numero_orden }"
+                        >Ver venta {{ m.numero_orden }}</a
+                      >
+                    }
+                  </div>
+                  @if (m.estado_orden_previo) {
+                    <div class="item-merma-estado-previo">
+                      La orden estaba en "{{ m.estado_orden_previo }}" al cancelarse
+                    </div>
+                  }
+                  @if (m.motivo) {
+                    <div class="item-merma-motivo">{{ m.motivo }}</div>
+                  }
+                  @if (m.valor_estimado) {
+                    <div class="item-merma-valor-estimado">
+                      Valor estimado con el costo de insumo capturado HOY — no es el costo que tenía
+                      el día de esta merma (eso nunca se guarda).
+                    </div>
+                  }
+                }
+
+                <button
+                  type="button"
+                  class="boton-ver-mas-merma"
+                  [attr.aria-expanded]="estaExpandida(m.id)"
+                  (click)="alternarExpansion(m.id)"
+                >
+                  {{ estaExpandida(m.id) ? 'Ver menos' : 'Ver más...' }}
+                </button>
+              </li>
+            }
+          </ul>
         }
-      </ul>
+      </section>
     }
   </div>
 

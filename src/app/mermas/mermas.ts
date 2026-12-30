@@ -15,16 +15,35 @@ import { Component, OnInit, computed, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth';
 import { FocoDialogoDirective } from '../core/foco-dialogo';
 import { FiltrosMermas, Merma, MermasService, TipoMerma } from '../core/mermas';
 import { ThemeService } from '../core/theme';
 
+// "AAAA-MM-DD" en hora LOCAL — nunca toISOString(), que corre la fecha un
+// día con el offset negativo de México (mismo criterio que reportes.ts/
+// asistencias.ts/ventas-especiales.ts).
+function formatoFechaLocal(fecha: Date): string {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
+// Una celda del calendario mensual: puede ser de OTRO mes (relleno, para
+// completar la primera/última semana) — mismo criterio que el calendario
+// de Horarios en Asistencias.
+interface CeldaCalendarioMermas {
+  fecha: string; // AAAA-MM-DD
+  dia: number;
+  delMesVisible: boolean;
+}
+
 @Component({
   selector: 'app-mermas',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, FocoDialogoDirective],
+  imports: [CurrencyPipe, DatePipe, FocoDialogoDirective, RouterLink],
   templateUrl: './mermas.html',
   styleUrl: './mermas.css',
 })
@@ -156,6 +175,91 @@ export class MermasComponent implements OnInit {
 
   volverAlDashboard(): void {
     this.router.navigate(['/dashboard']);
+  }
+
+  // =====================================================================
+  // CALENDARIO (2026-12-29): qué días tuvieron merma, de un vistazo — se
+  // arma con los mismos datos ya cargados en mermas() (respeta cualquier
+  // filtro de fecha/tipo activo arriba), nunca con una consulta aparte.
+  // Tocar un día filtra la lista de abajo a solo ese día.
+  // =====================================================================
+  vista = signal<'lista' | 'calendario'>('lista');
+  mesVisible = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  diaSeleccionado = signal<string | null>(null);
+
+  cambiarVista(v: 'lista' | 'calendario'): void {
+    this.vista.set(v);
+    this.diaSeleccionado.set(null);
+  }
+
+  // fecha llega del servidor como timestamp UTC real (ver utils/fecha.js del
+  // backend) — new Date(...) + getFullYear/Month/Date ya la convierte a la
+  // hora LOCAL del navegador, igual que el resto de calendarios del proyecto.
+  mermasPorDia = computed<Map<string, Merma[]>>(() => {
+    const mapa = new Map<string, Merma[]>();
+    for (const m of this.mermas()) {
+      const dia = formatoFechaLocal(new Date(m.fecha));
+      const lista = mapa.get(dia) ?? [];
+      lista.push(m);
+      mapa.set(dia, lista);
+    }
+    return mapa;
+  });
+
+  tituloMesVisible = computed(() =>
+    this.mesVisible().toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
+  );
+
+  // Semanas completas (domingo a sábado) del mes visible, con relleno del
+  // mes anterior/siguiente para completar la primera y la última — mismo
+  // criterio que el calendario de Horarios en Asistencias.
+  semanasCalendario = computed<CeldaCalendarioMermas[][]>(() => {
+    const base = this.mesVisible();
+    const anio = base.getFullYear();
+    const mes = base.getMonth();
+    const primerDia = new Date(anio, mes, 1);
+    const ultimoDia = new Date(anio, mes + 1, 0);
+
+    const celdas: CeldaCalendarioMermas[] = [];
+    const inicio = new Date(primerDia);
+    inicio.setDate(inicio.getDate() - inicio.getDay());
+    const fin = new Date(ultimoDia);
+    fin.setDate(fin.getDate() + (6 - fin.getDay()));
+
+    for (const cursor = new Date(inicio); cursor <= fin; cursor.setDate(cursor.getDate() + 1)) {
+      celdas.push({
+        fecha: formatoFechaLocal(cursor),
+        dia: cursor.getDate(),
+        delMesVisible: cursor.getMonth() === mes,
+      });
+    }
+
+    const semanas: CeldaCalendarioMermas[][] = [];
+    for (let i = 0; i < celdas.length; i += 7) {
+      semanas.push(celdas.slice(i, i + 7));
+    }
+    return semanas;
+  });
+
+  mermasDelDiaSeleccionado = computed<Merma[]>(() => {
+    const dia = this.diaSeleccionado();
+    if (!dia) return [];
+    return this.mermasPorDia().get(dia) ?? [];
+  });
+
+  mesAnterior(): void {
+    const m = this.mesVisible();
+    this.mesVisible.set(new Date(m.getFullYear(), m.getMonth() - 1, 1));
+  }
+
+  mesSiguiente(): void {
+    const m = this.mesVisible();
+    this.mesVisible.set(new Date(m.getFullYear(), m.getMonth() + 1, 1));
+  }
+
+  seleccionarDia(celda: CeldaCalendarioMermas): void {
+    if (!this.mermasPorDia().has(celda.fecha)) return;
+    this.diaSeleccionado.set(this.diaSeleccionado() === celda.fecha ? null : celda.fecha);
   }
 
   // ---- Eliminar historial (solo administrador, acción irreversible) -------

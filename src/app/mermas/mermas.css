@@ -473,3 +473,125 @@
     text-decoration: none;
   }
 }
+
+/* =============================================================================
+   Vista Calendario (2026-12-29): qué días tuvieron merma, de un vistazo.
+   ============================================================================= */
+.tabs-vista-mermas {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--pos-border);
+}
+
+.tab-vista-mermas {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--pos-text-secondary);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tab-vista-mermas-activa {
+  color: var(--pos-text-primary);
+  border-bottom-color: var(--acento-modulo);
+}
+
+.calendario-mermas {
+  margin-top: 4px;
+}
+
+.calendario-mermas-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.boton-nav-mes-mermas {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--pos-border);
+  border-radius: 50%;
+  background: var(--pos-bg-card);
+  color: var(--pos-text-primary);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.calendario-mermas-titulo {
+  font-family: var(--fuente-titulo);
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.calendario-mermas-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.calendario-mermas-dia-semana {
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--pos-text-secondary);
+  padding-bottom: 4px;
+}
+
+.celda-calendario-mermas {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 40px;
+  border: 1px solid var(--pos-border);
+  border-radius: var(--radio-sm);
+  background: var(--pos-bg-card);
+  color: var(--pos-text-primary);
+  font-size: 0.85rem;
+  cursor: not-allowed;
+}
+
+.celda-con-merma {
+  cursor: pointer;
+  border-color: var(--acento-modulo);
+  font-weight: 700;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .celda-con-merma:hover {
+    background: color-mix(in srgb, var(--acento-modulo) 14%, var(--pos-bg-card));
+  }
+}
+
+.celda-fuera-de-mes {
+  opacity: 0.35;
+}
+
+.celda-seleccionada {
+  background: var(--acento-modulo);
+  color: #fff;
+}
+
+.punto-merma-calendario {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--peligro-texto);
+}
+
+.celda-seleccionada .punto-merma-calendario {
+  background: #fff;
+}
+
+.subtitulo-dia-calendario-mermas {
+  margin: 18px 0 8px;
+  font-size: 1rem;
+}
