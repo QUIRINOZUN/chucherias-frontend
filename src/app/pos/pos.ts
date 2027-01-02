@@ -57,8 +57,17 @@ import { ColaVentasService } from '../core/cola-ventas';
 import { VentaEspecialDetalle, VentasEspecialesService } from '../core/ventas-especiales';
 import { LINEA_DOBLE, envolver as envolverTexto, importeEnLetras } from '../core/ticket-formato';
 import { aplicarEstilosPersonalizados, obtenerEstiloCategoria } from './categoria-estilos';
-import { IngredienteRemovible, obtenerIngredientesRemovibles } from './producto-ingredientes';
-import { GrupoEleccion, OpcionEleccion, obtenerEleccionesDeVariante } from './producto-elecciones';
+import {
+  IngredienteRemovible,
+  obtenerIngredientesRemovibles,
+  reconstruirIngredientesQuitados,
+} from './producto-ingredientes';
+import {
+  GrupoEleccion,
+  OpcionEleccion,
+  obtenerEleccionesDeVariante,
+  reconstruirEleccionesSeleccionadas,
+} from './producto-elecciones';
 
 // Cada cuántos milisegundos se consulta si hay un retiro de efectivo sin
 // confirmar (mismo intervalo que usa el tablero de comandas).
@@ -258,8 +267,20 @@ export class PosComponent implements OnInit, OnDestroy {
             varianteNombre: item.variante_nombre,
             precio: item.precio_unitario,
             cantidad: item.cantidad,
-            ingredientesQuitados: [],
-            eleccionesSeleccionadas: [],
+            // Personalización capturada al cotizar (2026-12-31, ver
+            // ventas-especiales.ts) — se reconstruye aquí para que "Cobrar
+            // y entregar" cobre exactamente lo que se acordó con el
+            // cliente, sin tener que volver a marcar "sin cebolla, salsa
+            // Buffalo" desde cero en el mostrador.
+            ingredientesQuitados: reconstruirIngredientesQuitados(
+              item.insumos_quitados ?? [],
+              item.producto_nombre,
+              item.variante_nombre,
+            ),
+            eleccionesSeleccionadas: reconstruirEleccionesSeleccionadas(
+              item.insumos_elegidos ?? [],
+              item.variante_id,
+            ),
             notasLibres: item.notas || '',
           })),
         );

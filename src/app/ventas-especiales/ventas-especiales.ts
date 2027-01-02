@@ -40,6 +40,18 @@ import { CatalogoService, Categoria, Producto, Variante } from '../core/catalogo
 import { aplicarEstilosPersonalizados, obtenerEstiloCategoria } from '../pos/categoria-estilos';
 import { ThemeService } from '../core/theme';
 import { Embalaje, EmbalajesService } from '../core/embalajes';
+import { InsumosService } from '../core/insumos';
+import {
+  IngredienteRemovible,
+  obtenerIngredientesRemovibles,
+  reconstruirIngredientesQuitados,
+} from '../pos/producto-ingredientes';
+import {
+  GrupoEleccion,
+  OpcionEleccion,
+  obtenerEleccionesDeVariante,
+  reconstruirEleccionesSeleccionadas,
+} from '../pos/producto-elecciones';
 import {
   VentasEspecialesService,
   VentaEspecialResumen,
@@ -66,6 +78,13 @@ interface ItemFormulario {
   precio: number;
   cantidad: number;
   notas: string;
+  // Personalización (Fase 2 del recetario, 2026-12-31) — mismo formato que
+  // ya usa el carrito del POS (ver pos.ts, ItemCarrito): permite registrar
+  // desde aquí "alitas con salsa Buffalo, sin apio", sin esperar al día de
+  // "Cobrar y entregar" — y esa misma elección se precarga al POS entonces
+  // (ver pos.ts, cargarCotizacionParaCobrar()).
+  ingredientesQuitados: IngredienteRemovible[];
+  eleccionesSeleccionadas: OpcionEleccion[];
 }
 
 let siguienteIdItem = 1;
@@ -150,6 +169,18 @@ export class VentasEspecialesComponent implements OnInit {
 
   itemsForm = signal<ItemFormulario[]>([]);
 
+  // ---- Personalización de cada línea (Quitar / Elección), mismo patrón que
+  // el carrito del POS (ver pos.ts) — signal con el id de ItemFormulario
+  // cuyo panel/picker está abierto; null = todos colapsados. ----
+  personalizacionAbiertaPara = signal<number | null>(null);
+  quitarAbiertoPara = signal<number | null>(null);
+  eleccionAbiertaPara = signal<number | null>(null);
+  // Se expone tal cual para que la plantilla consulte los ingredientes
+  // removibles de cada producto (mismo patrón que pos.ts).
+  ingredientesDisponibles = obtenerIngredientesRemovibles;
+  // RF-16: nombre de insumo → cargo extra (ver GET /api/insumos/costos-extra).
+  costosExtraPorInsumo = signal<Map<string, number>>(new Map());
+
   guardando = signal(false);
   errorGuardar = signal('');
 
@@ -178,7 +209,10 @@ export class VentasEspecialesComponent implements OnInit {
   });
 
   totalCotizacion = computed(() =>
-    this.itemsForm().reduce((suma, item) => suma + item.precio * item.cantidad, 0),
+    this.itemsForm().reduce(
+      (suma, item) => suma + (item.precio + this.costoExtraDeLinea(item)) * item.cantidad,
+      0,
+    ),
   );
 
   puedeGuardar = computed(
@@ -229,6 +263,7 @@ export class VentasEspecialesComponent implements OnInit {
     private ventasEspecialesService: VentasEspecialesService,
     private catalogoService: CatalogoService,
     private embalajesService: EmbalajesService,
+    private insumosService: InsumosService,
     private authService: AuthService,
     public themeService: ThemeService,
     private router: Router,
@@ -244,6 +279,38 @@ export class VentasEspecialesComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarLista();
+    // RF-16, igual que pos.ts: falla en silencio si no responde, el selector
+    // de elección sigue funcionando sin mostrar ningún cargo extra.
+    this.insumosService.obtenerCostosExtra().subscribe({
+      next: (filas) => {
+        const mapa = new Map<string, number>();
+        for (const fila of filas) {
+          mapa.set(fila.nombre, Number(fila.costo_extra));
+        }
+        this.costosExtraPorInsumo.set(mapa);
+      },
+      error: () => {},
+    });
+  }
+
+  // Cargo extra de UN insumo, o 0 si no tiene.
+  costoExtraInsumo(nombreInsumo: string): number {
+    return this.costosExtraPorInsumo().get(nombreInsumo) ?? 0;
+  }
+
+  // Suma de los cargos extra de las opciones ya elegidas en una línea.
+  costoExtraDeLinea(item: ItemFormulario): number {
+    return item.eleccionesSeleccionadas.reduce(
+      (suma, opcion) => suma + this.costoExtraInsumo(opcion.insumo),
+      0,
+    );
+  }
+
+  // Subtotal de una línea, con cargos extra ya incluidos — mismo criterio
+  // que subtotalLinea() de pos.ts, para que el total no se vea distinto al
+  // que de verdad cobraría el servidor si esto se "Cobra y entrega".
+  subtotalItem(item: ItemFormulario): number {
+    return (item.precio + this.costoExtraDeLinea(item)) * item.cantidad;
   }
 
   // ---------------------------------------------------------------------------
@@ -419,6 +486,15 @@ export class VentasEspecialesComponent implements OnInit {
             precio: item.precio_unitario,
             cantidad: item.cantidad,
             notas: item.notas ?? '',
+            ingredientesQuitados: reconstruirIngredientesQuitados(
+              item.insumos_quitados ?? [],
+              item.producto_nombre,
+              item.variante_nombre,
+            ),
+            eleccionesSeleccionadas: reconstruirEleccionesSeleccionadas(
+              item.insumos_elegidos ?? [],
+              item.variante_id,
+            ),
           })),
         );
       },
@@ -488,12 +564,17 @@ export class VentasEspecialesComponent implements OnInit {
     this.productoAbierto.set(null);
   }
 
-  // Si la variante ya estaba en la lista (misma línea exacta, sin notas
-  // propias todavía), solo le sube la cantidad en vez de duplicar la fila —
-  // mismo criterio de "apilar" que ya usa pos.ts al agregar algo repetido.
+  // Si la variante ya estaba en la lista (misma línea exacta, sin notas ni
+  // personalización propia todavía), solo le sube la cantidad en vez de
+  // duplicar la fila — mismo criterio de "apilar" que ya usa pos.ts al
+  // agregar algo repetido.
   agregarVariante(producto: Producto, variante: Variante): void {
     const existente = this.itemsForm().find(
-      (item) => item.variante_id === variante.id && !item.notas,
+      (item) =>
+        item.variante_id === variante.id &&
+        !item.notas &&
+        item.ingredientesQuitados.length === 0 &&
+        item.eleccionesSeleccionadas.length === 0,
     );
     if (existente) {
       this.itemsForm.update((items) =>
@@ -512,6 +593,8 @@ export class VentasEspecialesComponent implements OnInit {
           precio: variante.precio,
           cantidad: 1,
           notas: '',
+          ingredientesQuitados: [],
+          eleccionesSeleccionadas: [],
         },
       ]);
     }
@@ -548,6 +631,208 @@ export class VentasEspecialesComponent implements OnInit {
   }
 
   // ---------------------------------------------------------------------------
+  // DETALLE: personalización de cada línea (Quitar ingredientes / Elección
+  // de salsa-topping-dip) — mismo patrón EXACTO que el carrito del POS (ver
+  // pos.ts), reutilizado aquí para que una cotización por teléfono/en
+  // persona pueda registrar la misma personalización estructurada, no solo
+  // una nota de texto libre.
+  // ---------------------------------------------------------------------------
+
+  // Expande/colapsa el panel de personalización de una línea. Al colapsar
+  // se cierran también los pickers internos.
+  alternarPersonalizacion(item: ItemFormulario): void {
+    const colapsando = this.personalizacionAbiertaPara() === item.id;
+    this.personalizacionAbiertaPara.set(colapsando ? null : item.id);
+    if (colapsando) {
+      if (this.quitarAbiertoPara() === item.id) {
+        this.quitarAbiertoPara.set(null);
+      }
+      if (this.eleccionAbiertaPara() === item.id) {
+        this.eleccionAbiertaPara.set(null);
+      }
+    }
+  }
+
+  // Abre/cierra la lista de casillas de "Quitar" (solo una a la vez, nunca
+  // junto con el selector de elección).
+  alternarPickerQuitar(item: ItemFormulario): void {
+    this.quitarAbiertoPara.update((actual) => (actual === item.id ? null : item.id));
+    if (this.eleccionAbiertaPara() === item.id) {
+      this.eleccionAbiertaPara.set(null);
+    }
+  }
+
+  estaQuitado(item: ItemFormulario, ingrediente: IngredienteRemovible): boolean {
+    return item.ingredientesQuitados.some((i) => i.insumo === ingrediente.insumo);
+  }
+
+  alternarIngredienteQuitado(item: ItemFormulario, ingrediente: IngredienteRemovible): void {
+    this.itemsForm.update((items) =>
+      items.map((i) => {
+        if (i.id !== item.id) {
+          return i;
+        }
+        const yaEsta = i.ingredientesQuitados.some((ing) => ing.insumo === ingrediente.insumo);
+        return {
+          ...i,
+          ingredientesQuitados: yaEsta
+            ? i.ingredientesQuitados.filter((ing) => ing.insumo !== ingrediente.insumo)
+            : [...i.ingredientesQuitados, ingrediente],
+        };
+      }),
+    );
+  }
+
+  // El único grupo de elección de la variante de esta línea, o null si no
+  // tiene (mismo criterio que pos.ts: hoy ningún producto tiene más de uno).
+  grupoEleccion(varianteId: number): GrupoEleccion | null {
+    return obtenerEleccionesDeVariante(varianteId)[0] ?? null;
+  }
+
+  alternarPickerEleccion(item: ItemFormulario): void {
+    this.eleccionAbiertaPara.update((actual) => (actual === item.id ? null : item.id));
+    if (this.quitarAbiertoPara() === item.id) {
+      this.quitarAbiertoPara.set(null);
+    }
+  }
+
+  estaElegido(item: ItemFormulario, opcion: OpcionEleccion): boolean {
+    return item.eleccionesSeleccionadas.some((e) => e.insumo === opcion.insumo);
+  }
+
+  cantidadElegida(item: ItemFormulario, opcion: OpcionEleccion): number {
+    return item.eleccionesSeleccionadas.filter((e) => e.insumo === opcion.insumo).length;
+  }
+
+  totalElegidoGrupo(item: ItemFormulario, grupo: GrupoEleccion): number {
+    const insumosDelGrupo = new Set(grupo.opciones.map((o) => o.insumo));
+    return item.eleccionesSeleccionadas.filter((e) => insumosDelGrupo.has(e.insumo)).length;
+  }
+
+  incrementarEleccionRepetible(
+    item: ItemFormulario,
+    grupo: GrupoEleccion,
+    opcion: OpcionEleccion,
+  ): void {
+    this.itemsForm.update((items) =>
+      items.map((i) => {
+        if (i.id !== item.id || this.totalElegidoGrupo(i, grupo) >= grupo.seleccionesPermitidas) {
+          return i;
+        }
+        return { ...i, eleccionesSeleccionadas: [...i.eleccionesSeleccionadas, opcion] };
+      }),
+    );
+  }
+
+  decrementarEleccionRepetible(
+    item: ItemFormulario,
+    grupo: GrupoEleccion,
+    opcion: OpcionEleccion,
+  ): void {
+    this.itemsForm.update((items) =>
+      items.map((i) => {
+        if (i.id !== item.id) {
+          return i;
+        }
+        const indice = i.eleccionesSeleccionadas.findIndex((e) => e.insumo === opcion.insumo);
+        if (indice === -1) {
+          return i;
+        }
+        const copia = [...i.eleccionesSeleccionadas];
+        copia.splice(indice, 1);
+        return { ...i, eleccionesSeleccionadas: copia };
+      }),
+    );
+  }
+
+  alternarEleccion(item: ItemFormulario, grupo: GrupoEleccion, opcion: OpcionEleccion): void {
+    this.itemsForm.update((items) =>
+      items.map((i) => {
+        if (i.id !== item.id) {
+          return i;
+        }
+        const insumosDelGrupo = new Set(grupo.opciones.map((o) => o.insumo));
+        const yaElegido = i.eleccionesSeleccionadas.some((e) => e.insumo === opcion.insumo);
+
+        if (yaElegido) {
+          return {
+            ...i,
+            eleccionesSeleccionadas: i.eleccionesSeleccionadas.filter(
+              (e) => e.insumo !== opcion.insumo,
+            ),
+          };
+        }
+
+        const fueraDelGrupo = i.eleccionesSeleccionadas.filter(
+          (e) => !insumosDelGrupo.has(e.insumo),
+        );
+        const dentroDelGrupo = i.eleccionesSeleccionadas.filter((e) =>
+          insumosDelGrupo.has(e.insumo),
+        );
+
+        if (grupo.seleccionesPermitidas === 1) {
+          return { ...i, eleccionesSeleccionadas: [...fueraDelGrupo, opcion] };
+        }
+        if (dentroDelGrupo.length >= grupo.seleccionesPermitidas) {
+          return i;
+        }
+        return { ...i, eleccionesSeleccionadas: [...fueraDelGrupo, ...dentroDelGrupo, opcion] };
+      }),
+    );
+  }
+
+  // true si la línea ya tiene al menos el mínimo de elecciones que su
+  // variante requiere (o si no requiere ninguna) — una cotización SÍ se
+  // puede guardar incompleta (no es un cobro real todavía), así que esto
+  // solo alimenta el aviso visual, nunca bloquea "Guardar cambios".
+  personalizacionCompleta(item: ItemFormulario): boolean {
+    const grupo = this.grupoEleccion(item.variante_id);
+    if (!grupo) {
+      return true;
+    }
+    const minimo = grupo.minimoSelecciones ?? grupo.seleccionesPermitidas;
+    return this.totalElegidoGrupo(item, grupo) >= minimo;
+  }
+
+  // Resumen de "Sin: ... · Con: ..." para el renglón colapsado — mismo
+  // criterio que notaCompleta() de pos.ts, agrupando repetidos ("Nutella
+  // ×2") y mostrando el cargo extra (RF-16) junto al nombre.
+  notaResumenItem(item: ItemFormulario): string {
+    const partes: string[] = [];
+    if (item.ingredientesQuitados.length > 0) {
+      partes.push('Sin: ' + item.ingredientesQuitados.map((i) => i.display).join(', '));
+    }
+    if (item.eleccionesSeleccionadas.length > 0) {
+      const conteos = new Map<string, { display: string; cantidad: number; costoExtra: number }>();
+      for (const eleccion of item.eleccionesSeleccionadas) {
+        const actual = conteos.get(eleccion.insumo);
+        if (actual) {
+          actual.cantidad += 1;
+        } else {
+          conteos.set(eleccion.insumo, {
+            display: eleccion.display,
+            cantidad: 1,
+            costoExtra: this.costoExtraInsumo(eleccion.insumo),
+          });
+        }
+      }
+      const texto = [...conteos.values()]
+        .map((c) => {
+          const nombre = c.cantidad > 1 ? `${c.display} ×${c.cantidad}` : c.display;
+          return c.costoExtra > 0
+            ? `${nombre} (+${(c.costoExtra * c.cantidad).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })})`
+            : nombre;
+        })
+        .join(', ');
+      partes.push('Con: ' + texto);
+    }
+    if (item.notas.trim()) {
+      partes.push(item.notas.trim());
+    }
+    return partes.join(' · ');
+  }
+
+  // ---------------------------------------------------------------------------
   // DETALLE: guardar
   // ---------------------------------------------------------------------------
   guardarCotizacion(): void {
@@ -557,6 +842,12 @@ export class VentasEspecialesComponent implements OnInit {
       variante_id: item.variante_id,
       cantidad: item.cantidad,
       notas: item.notas.trim() || null,
+      insumos_quitados: item.ingredientesQuitados.map((i) => i.insumo),
+      insumos_elegidos: item.eleccionesSeleccionadas.map((e) => ({
+        insumo: e.insumo,
+        cantidad: e.cantidad,
+        unidad_medida: e.unidad,
+      })),
     }));
 
     this.guardando.set(true);

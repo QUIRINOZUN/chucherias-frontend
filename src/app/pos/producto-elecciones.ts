@@ -453,3 +453,34 @@ const ELECCIONES_POR_VARIANTE: Record<number, GrupoEleccion[]> = {
 export function obtenerEleccionesDeVariante(varianteId: number): GrupoEleccion[] {
   return ELECCIONES_POR_VARIANTE[varianteId] ?? [];
 }
+
+// Reconstruye las `OpcionEleccion[]` marcadas a partir de lo que ya guardó
+// el servidor (`{insumo, cantidad, unidad_medida}[]` — mismo formato que
+// recibe POST /api/ventas y POST/PATCH /api/ventas-especiales). Se usa al
+// RELEER algo ya guardado (editar una cotización, o cargarla al POS con
+// "Cobrar y entregar"), nunca al construir el carrito desde cero. Busca
+// cada entrada por nombre de insumo entre TODAS las opciones de TODOS los
+// grupos de esa variante (una elección puede venir de cualquier grupo, no
+// solo del primero) — si el mismo insumo aparece repetido en la lista del
+// servidor (ej. "doble Nutella"), se reconstruye repetido también, igual
+// que ya permite `permiteRepetidos`. Si no se encuentra en ningún grupo
+// (ej. el menú cambió después de guardar la cotización), se arma una
+// opción de respaldo con el nombre del insumo como `display`, para no
+// perder en silencio una elección ya capturada.
+export function reconstruirEleccionesSeleccionadas(
+  elegidos: { insumo: string; cantidad: number; unidad_medida: string }[],
+  varianteId: number,
+): OpcionEleccion[] {
+  const opcionesDisponibles = obtenerEleccionesDeVariante(varianteId).flatMap(
+    (grupo) => grupo.opciones,
+  );
+  return elegidos.map(
+    (elegido) =>
+      opcionesDisponibles.find((opcion) => opcion.insumo === elegido.insumo) ?? {
+        display: elegido.insumo,
+        insumo: elegido.insumo,
+        cantidad: elegido.cantidad,
+        unidad: elegido.unidad_medida,
+      },
+  );
+}

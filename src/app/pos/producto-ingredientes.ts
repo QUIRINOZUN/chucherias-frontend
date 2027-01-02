@@ -270,3 +270,29 @@ export function obtenerIngredientesRemovibles(
   }
   return INGREDIENTES_POR_PRODUCTO[nombreProducto] ?? [];
 }
+
+// Reconstruye los `IngredienteRemovible[]` marcados a partir de los nombres
+// de insumo que ya guardó el servidor (ver routes/ventas.js y
+// routes/ventasEspeciales.js, columna `orden_detalle_insumos.tipo='quitado'`/
+// `venta_especial_detalle_insumos.tipo='quitado'`) — usado al RELEER algo ya
+// guardado (editar una cotización, o cargarla al POS con "Cobrar y
+// entregar"), nunca al construir el carrito desde cero. Si el catálogo
+// conocido para este producto/variante ya no incluye ese nombre (ej. el
+// menú cambió después de guardarse la cotización), se arma una entrada de
+// respaldo con el mismo nombre como `display` — para no perder silenciosamente
+// una personalización ya capturada, aunque ya no aparezca en la lista
+// "oficial" de quitables de ese producto.
+export function reconstruirIngredientesQuitados(
+  nombresInsumo: string[],
+  nombreProducto: string,
+  nombreVariante?: string,
+): IngredienteRemovible[] {
+  const disponibles = obtenerIngredientesRemovibles(nombreProducto, nombreVariante);
+  return nombresInsumo.map(
+    (nombreInsumo) =>
+      disponibles.find((ingrediente) => ingrediente.insumo === nombreInsumo) ?? {
+        display: nombreInsumo,
+        insumo: nombreInsumo,
+      },
+  );
+}

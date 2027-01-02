@@ -16,8 +16,20 @@ import { environment } from '../../environments/environment';
 export type TipoVentaEspecial = 'desayuno' | 'comida' | 'sorpresa' | 'otro';
 export type EstadoVentaEspecial = 'cotizada' | 'confirmada' | 'entregada' | 'cancelada';
 
+// Un insumo "elegido" (salsa/topping/dip) de una línea cotizada — mismo
+// formato que ya usa POST /api/ventas (ver core/ventas.ts).
+export interface InsumoElegidoVentaEspecial {
+  insumo: string;
+  cantidad: number;
+  unidad_medida: string;
+}
+
 // Un producto ya cotizado, tal como lo devuelve el servidor (con nombre de
-// producto/variante resueltos, para no tener que cruzarlo contra el catálogo).
+// producto/variante resueltos, para no tener que cruzarlo contra el
+// catálogo). `insumos_quitados`/`insumos_elegidos` (2026-12-31): la
+// personalización de "Quitar ingredientes"/"Elección" (salsa, topping,
+// dip), la misma Fase 2 del recetario que ya usa el POS — solo el nombre
+// del insumo real, nunca un precio (eso lo sigue resolviendo el servidor).
 export interface ItemVentaEspecial {
   id: number;
   variante_id: number;
@@ -26,6 +38,8 @@ export interface ItemVentaEspecial {
   cantidad: number;
   precio_unitario: number;
   notas: string | null;
+  insumos_quitados: string[];
+  insumos_elegidos: InsumoElegidoVentaEspecial[];
 }
 
 // Fila de la agenda (lista) — sin los detalles pesados (dirección, notas,
@@ -73,6 +87,8 @@ export interface ItemParaGuardar {
   variante_id: number;
   cantidad: number;
   notas?: string | null;
+  insumos_quitados?: string[];
+  insumos_elegidos?: InsumoElegidoVentaEspecial[];
 }
 
 export interface DatosNuevaVentaEspecial {

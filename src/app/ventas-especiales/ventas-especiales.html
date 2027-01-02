@@ -463,7 +463,7 @@
                     </button>
                   </div>
                   <span class="item-cotizado-subtotal">{{
-                    item.precio * item.cantidad | currency: 'MXN'
+                    subtotalItem(item) | currency: 'MXN'
                   }}</span>
                   <button
                     type="button"
@@ -474,14 +474,176 @@
                     <svg class="icono" aria-hidden="true"><use href="#ic-cerrar" /></svg>
                   </button>
                 </div>
-                <input
-                  type="text"
-                  class="campo-nota-item-ve"
-                  placeholder="Nota (opcional) — ej. sin cebolla, extra queso..."
-                  [attr.aria-label]="'Nota para ' + item.productoNombre"
-                  [value]="item.notas"
-                  (input)="actualizarNotaItem(item, $any($event.target).value)"
-                />
+
+                <!-- RESUMEN compacto de la personalización (Quitar / Elección /
+                     nota) — colapsado por defecto, mismo patrón que el carrito
+                     del POS (ver pos.html/pos.ts). -->
+                <div class="item-personalizacion-resumen">
+                  <button
+                    type="button"
+                    class="boton-personalizar"
+                    [class.boton-personalizar-activo]="notaResumenItem(item).length > 0"
+                    (click)="alternarPersonalizacion(item)"
+                  >
+                    Personalizar
+                    <svg
+                      class="icono icono-chevron"
+                      [class.icono-colapsado]="personalizacionAbiertaPara() !== item.id"
+                      aria-hidden="true"
+                    >
+                      <use href="#ic-chevron" />
+                    </svg>
+                  </button>
+                  @if (notaResumenItem(item)) {
+                    <span class="resumen-personalizacion">{{ notaResumenItem(item) }}</span>
+                  }
+                  @if (grupoEleccion(item.variante_id); as grupo) {
+                    @if (!personalizacionCompleta(item)) {
+                      <span class="aviso-eleccion-pendiente"
+                        >Falta elegir {{ grupo.etiqueta }}</span
+                      >
+                    }
+                  }
+                </div>
+
+                @if (personalizacionAbiertaPara() === item.id) {
+                  <div class="item-personalizacion">
+                    @if (
+                      ingredientesDisponibles(item.productoNombre, item.varianteNombre).length > 0
+                    ) {
+                      <button
+                        type="button"
+                        class="boton-quitar-ingredientes"
+                        [class.boton-quitar-activo]="item.ingredientesQuitados.length > 0"
+                        (click)="alternarPickerQuitar(item)"
+                      >
+                        Quitar{{
+                          item.ingredientesQuitados.length > 0
+                            ? ' (' + item.ingredientesQuitados.length + ')'
+                            : ''
+                        }}
+                      </button>
+                    }
+                    @if (grupoEleccion(item.variante_id); as grupo) {
+                      <button
+                        type="button"
+                        class="boton-quitar-ingredientes"
+                        [class.boton-eleccion-incompleta]="!personalizacionCompleta(item)"
+                        [class.boton-eleccion-completa]="personalizacionCompleta(item)"
+                        (click)="alternarPickerEleccion(item)"
+                      >
+                        {{ grupo.etiqueta }}
+                        @if (grupo.permiteRepetidos) {
+                          ({{ totalElegidoGrupo(item, grupo) }}/{{ grupo.seleccionesPermitidas }})
+                        } @else if (personalizacionCompleta(item)) {
+                          ✓
+                        } @else {
+                          (falta)
+                        }
+                      </button>
+                    }
+                    <input
+                      type="text"
+                      class="campo-nota-item-ve"
+                      placeholder="Nota (opcional) — ej. sin cebolla, extra queso..."
+                      [attr.aria-label]="'Nota para ' + item.productoNombre"
+                      [value]="item.notas"
+                      (input)="actualizarNotaItem(item, $any($event.target).value)"
+                    />
+                  </div>
+                }
+
+                @if (quitarAbiertoPara() === item.id) {
+                  <div class="lista-ingredientes-quitar lista-ingredientes-quitar-columnas">
+                    @for (
+                      ingrediente of ingredientesDisponibles(
+                        item.productoNombre,
+                        item.varianteNombre
+                      );
+                      track ingrediente.insumo
+                    ) {
+                      <label class="opcion-ingrediente">
+                        <input
+                          type="checkbox"
+                          [checked]="estaQuitado(item, ingrediente)"
+                          (change)="alternarIngredienteQuitado(item, ingrediente)"
+                        />
+                        {{ ingrediente.display }}
+                      </label>
+                    }
+                  </div>
+                }
+
+                @if (
+                  eleccionAbiertaPara() === item.id && grupoEleccion(item.variante_id);
+                  as grupo
+                ) {
+                  <div class="lista-ingredientes-quitar">
+                    @if (grupo.permiteRepetidos) {
+                      <p class="aviso-eleccion-multiple">
+                        Hasta {{ grupo.seleccionesPermitidas }} — llevas
+                        {{ totalElegidoGrupo(item, grupo) }}
+                      </p>
+                      @for (opcion of grupo.opciones; track opcion.insumo) {
+                        <div class="opcion-contador">
+                          <span class="opcion-contador-nombre">
+                            {{ opcion.display }}
+                            @if (costoExtraInsumo(opcion.insumo) > 0) {
+                              <span class="opcion-costo-extra">
+                                (+{{ costoExtraInsumo(opcion.insumo) | currency: 'MXN' }})
+                              </span>
+                            }
+                          </span>
+                          <div class="opcion-contador-controles">
+                            <button
+                              type="button"
+                              (click)="decrementarEleccionRepetible(item, grupo, opcion)"
+                              [disabled]="cantidadElegida(item, opcion) === 0"
+                              aria-label="Quitar uno"
+                            >
+                              <svg class="icono" aria-hidden="true"><use href="#ic-menos" /></svg>
+                            </button>
+                            <span class="opcion-contador-cantidad">{{
+                              cantidadElegida(item, opcion)
+                            }}</span>
+                            <button
+                              type="button"
+                              (click)="incrementarEleccionRepetible(item, grupo, opcion)"
+                              [disabled]="
+                                totalElegidoGrupo(item, grupo) >= grupo.seleccionesPermitidas
+                              "
+                              aria-label="Agregar uno"
+                            >
+                              <svg class="icono" aria-hidden="true"><use href="#ic-mas" /></svg>
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    } @else {
+                      @if (grupo.seleccionesPermitidas > 1) {
+                        <p class="aviso-eleccion-multiple">
+                          Elige {{ grupo.seleccionesPermitidas }} — llevas
+                          {{ item.eleccionesSeleccionadas.length }}
+                        </p>
+                      }
+                      @for (opcion of grupo.opciones; track opcion.insumo) {
+                        <label class="opcion-ingrediente">
+                          <input
+                            type="checkbox"
+                            [checked]="estaElegido(item, opcion)"
+                            (change)="alternarEleccion(item, grupo, opcion)"
+                          />
+                          {{ opcion.display }}
+                          @if (costoExtraInsumo(opcion.insumo) > 0) {
+                            <span class="opcion-costo-extra">
+                              (+{{ costoExtraInsumo(opcion.insumo) | currency: 'MXN' }})
+                            </span>
+                          }
+                        </label>
+                      }
+                    }
+                  </div>
+                }
               </li>
             }
           </ul>
